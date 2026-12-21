@@ -119,6 +119,8 @@ export default function GmailDashboard() {
   const user = isDemo ? { id: "demo-user-id", name: "maomao", email: "mukumaomao@gmail.com", image: null } : session?.user;
   const fullName = user?.name || "User";
   const avatarInitials = fullName.charAt(0).toUpperCase();
+  const avatarImage = user?.image;
+  const [failedAvatarImage, setFailedAvatarImage] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
   const { theme, setTheme } = useTheme();
@@ -1227,7 +1229,16 @@ export default function GmailDashboard() {
           <div className="sidebar-footer" style={{ marginTop: 'auto', paddingTop: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "8px 12px", background: "transparent", borderRadius: "var(--radius-lg)", border: "1px solid var(--border)", width: '100%' }}>
               <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--text-primary)', color: 'var(--bg-deep)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: '14px', flexShrink: 0 }}>
-                {user?.image ? <img src={user.image} alt={fullName} style={{ width: '100%', height: '100%', borderRadius: '50%' }} /> : avatarInitials}
+                {avatarImage && failedAvatarImage !== avatarImage ? (
+                  <img
+                    key={avatarImage}
+                    src={avatarImage}
+                    alt={fullName}
+                    referrerPolicy="no-referrer"
+                    onError={() => setFailedAvatarImage(avatarImage)}
+                    style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }}
+                  />
+                ) : avatarInitials}
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', minWidth: 0, flex: 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
