@@ -7,7 +7,7 @@ import { AssistantPanel } from "@/app/_components/assistant-panel";
 import { authClient, useSession, signOut } from "@/lib/auth-client";
 import { useTheme } from "next-themes";
 import Script from "next/script";
-import { Star, ShieldAlert, Trash2, Mail, Send, FileEdit, AlertTriangle, Calendar as CalendarIcon, Sparkles, Activity, Bot, Link2, Grip, Sun, Moon, Inbox, ArchiveRestore, Loader2 } from "lucide-react";
+import { Star, ShieldAlert, Trash2, Mail, Send, FileEdit, AlertTriangle, Calendar as CalendarIcon, Sparkles, Activity, Bot, Link2, Grip, Sun, Moon, Inbox, ArchiveRestore, Loader2, ChevronDown } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -124,6 +124,40 @@ export default function GmailDashboard() {
   const queryClient = useQueryClient();
 
   const { theme, setTheme } = useTheme();
+  const sidebarNavRef = useRef<HTMLElement>(null);
+  const [sidebarScrollDirection, setSidebarScrollDirection] = useState<"down" | "up" | null>(null);
+
+  const updateSidebarScroll = useCallback(() => {
+    const nav = sidebarNavRef.current;
+    if (!nav) return;
+
+    const maxScrollTop = nav.scrollHeight - nav.clientHeight;
+    setSidebarScrollDirection(
+      maxScrollTop <= 1 ? null : nav.scrollTop < maxScrollTop - 1 ? "down" : "up",
+    );
+  }, []);
+
+  useEffect(() => {
+    const nav = sidebarNavRef.current;
+    if (!nav) return;
+
+    const observer = new ResizeObserver(updateSidebarScroll);
+    observer.observe(nav);
+    for (const item of nav.children) observer.observe(item);
+    updateSidebarScroll();
+
+    return () => observer.disconnect();
+  }, [updateSidebarScroll]);
+
+  const scrollSidebar = () => {
+    const nav = sidebarNavRef.current;
+    if (!nav || !sidebarScrollDirection) return;
+
+    nav.scrollTo({
+      top: sidebarScrollDirection === "down" ? nav.scrollHeight : 0,
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+    });
+  };
 
   const [activeTab, setActiveTab] = useState<Tab>("inbox");
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
@@ -1156,7 +1190,7 @@ export default function GmailDashboard() {
             </button>
           </div>
 
-          <nav className="sidebar-nav" style={{ gap: '4px' }}>
+          <nav id="sidebar-navigation" ref={sidebarNavRef} onScroll={updateSidebarScroll} className="sidebar-nav" style={{ gap: '4px' }}>
             {primaryTabs.map((tab) => (
               <button
                 key={tab.key}
@@ -1225,6 +1259,19 @@ export default function GmailDashboard() {
               </button>
             ))}
           </nav>
+
+          <button
+            type="button"
+            className="sidebar-scroll-button"
+            style={{ visibility: sidebarScrollDirection ? 'visible' : 'hidden' }}
+            disabled={!sidebarScrollDirection}
+            aria-controls="sidebar-navigation"
+            aria-label={sidebarScrollDirection === "up" ? "Scroll navigation to top" : "Scroll down for more features"}
+            title={sidebarScrollDirection === "up" ? "Back to top" : "More features below"}
+            onClick={scrollSidebar}
+          >
+            <ChevronDown size={20} aria-hidden="true" className={sidebarScrollDirection === "up" ? "sidebar-scroll-up" : undefined} />
+          </button>
 
           <div className="sidebar-footer" style={{ marginTop: 'auto', paddingTop: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
             <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "8px 12px", background: "transparent", borderRadius: "var(--radius-lg)", border: "1px solid var(--border)", width: '100%' }}>

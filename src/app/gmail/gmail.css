@@ -240,6 +240,32 @@
   border-top: 1px solid var(--border);
 }
 
+.sidebar-scroll-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 26px;
+  margin-block: -12px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+
+.sidebar-scroll-button:hover,
+.sidebar-scroll-button:focus-visible {
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+}
+
+.sidebar-scroll-up {
+  transform: rotate(180deg);
+}
+
 .status-indicator {
   display: flex;
   align-items: center;
@@ -1008,6 +1034,10 @@
   }
 
   .sidebar-footer {
+    display: none;
+  }
+
+  .sidebar-scroll-button {
     display: none;
   }
 
