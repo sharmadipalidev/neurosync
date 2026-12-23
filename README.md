@@ -1,263 +1,303 @@
-#  Neurosync AI Workspace
+# Neurosync AI Workspace
 
-> Your personal AI operator, seamlessly integrated into your daily workflow.
+> Your personal AI operator for Gmail, Google Calendar, and everyday workflows.
 
 [![Website](https://img.shields.io/badge/Website-theneurosync.in-blue?style=flat-square)](https://theneurosync.in)
-[![Next.js](https://img.shields.io/badge/Next.js-15+-black?style=flat-square&logo=next.js)](https://nextjs.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind-CSS-38B2AC?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
+[![Next.js](https://img.shields.io/badge/Next.js-15-black?style=flat-square&logo=next.js)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-Ready-blue?style=flat-square&logo=typescript)](https://www.typescriptlang.org/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-v4-38B2AC?style=flat-square&logo=tailwind-css)](https://tailwindcss.com/)
 
-Neurosync is a next-generation AI-powered workspace that acts as your personal operational assistant. It deeply integrates into your daily workflow to manage your Gmail, schedule Google Calendar events, and automate busywork using a conversational AI agent. Built on the modern T3 Stack, it securely connects to Google APIs via **Corsair**.
+Neurosync combines email management, calendar scheduling, and an AI assistant in a single workspace. It uses Better Auth for Google sign-in, Corsair to connect Gmail and Google Calendar, and the OpenAI Agents SDK to execute supported tasks on behalf of the connected user.
 
----
+## Features
 
-##  Key Features
+- **Gmail workspace** lets you read, search, compose, send, organize, and manage emails across inbox categories, starred messages, sent mail, drafts, spam, and trash.
+- **Google Calendar** lets you view upcoming events, create and manage meetings, and switch between month, week, and day views.
+- **AI Agent** can search and summarize emails, send messages, archive emails, list calendar events, and schedule meetings using natural language.
+- **Dashboard and settings** let you view email activity, manage connected accounts, and switch between light and dark themes.
+- **Google sign-in** uses Better Auth for user sessions and account management.
+- For **billing**, Starter (Free), Pro (₹199/month), and Enterprise plans are presented in the UI, with Razorpay order creation and payment verification for the Pro upgrade flow.
 
-- **AI-Powered Inbox Management**: Chat with an intelligent AI agent that can summarize complex email threads, draft thoughtful replies, and instantly organize your inbox.
-- **Automated Scheduling**: Ask the agent to schedule Google Calendar events, check your availability, and set up meetings directly from your chat interface.
-- **Seamless Google Integration**: Native, secure integrations with Gmail and Google Calendar powered by the robust `@corsair-dev` plugin ecosystem.
-- **Better Auth Integration**: Secure passwordless authentication via Better Auth with Google social login provider.
-- **Billing & Payments**: Integrated premium subscription flow with Razorpay, allowing users to upgrade to plans such as Starter (Free), Pro (₹199/month), and Enterprise (Custom).
-- **Modern Dashboard Aesthetic**: Premium, glassmorphism UI with smooth micro-animations built using Tailwind CSS and Framer Motion for a stunning user experience.
+## Getting started
 
----
+### Prerequisites
 
-## Application Architecture & Flow
+- Node.js 24 (tested with Node.js 24.14.0)
+- pnpm 11.6.0 (the version pinned in `package.json`)
+- Docker Desktop or a running PostgreSQL database
+- A Google Cloud project with a web application OAuth client
+- An OpenAI API key for AI Agent functionality (optional for application startup)
 
-1. **Authentication**: Users sign up or log in securely using **Better Auth** with Google OAuth login.
-2. **Onboarding**: New users are automatically redirected to `/onboarding` to connect their Gmail or Google Calendar accounts.
-3. **Corsair Integration**: The connection redirects to `/api/connect`, which uses **Corsair** to securely manage OAuth tokens. A tenant is automatically created for the user.
-4. **Data Sync & Webhooks**: Corsair manages the webhooks and pushes real-time events (like incoming emails) directly into the **Drizzle**-managed PostgreSQL database.
-5. **AI Processing**: When interacting with the Assistant Panel, requests are routed via **tRPC** to the Vercel AI SDK backend (`src/server/agent.ts`), which calls Corsair endpoints to fetch emails, read calendars, or send drafts.
-6. **Payment Flow**: Premium subscriptions are upgraded via **Razorpay**, creating secure orders and verifying signatures on the backend (`/api/create-order` and `/api/verify-payment`).
+### 1. Install dependencies
 
----
-
-##  File Structure
-
-```text
-google-demo/
-├── .env                     # Environment variables configuration
-├── .env.example             # Example environment variables template
-├── package.json             # Project dependencies and scripts
-├── postcss.config.js        # PostCSS configuration
-├── drizzle.config.ts        # Drizzle ORM configuration
-├── next.config.js           # Next.js configuration
-├── public/                  # Static assets (images, logos, favicon)
-└── src/
-    ├── app/                 # Next.js App Router
-    │   ├── api/             # API Routes
-    │   │   ├── auth/        # Better Auth catch-all route ([...all])
-    │   │   ├── connect/     # Corsair integration OAuth routes
-    │   │   ├── create-order/# Razorpay payment order creation route
-    │   │   ├── verify-payment/ # Razorpay signature verification route
-    │   │   ├── trpc/        # tRPC Router handler
-    │   │   └── webhooks/    # Webhook handlers (e.g., Corsair incoming events)
-    │   ├── docs/            # API reference and documentation
-    │   ├── gmail/           # User dashboard for Gmail & Assistant integration
-    │   ├── onboarding/      # Workspace connection setup onboarding
-    │   ├── _components/     # Page-specific components (e.g., gmail-dashboard, assistant-panel)
-    │   ├── layout.tsx       # Next.js app root layout
-    │   └── page.tsx         # Home landing page with Hero, Features, Pricing
-    ├── components/          # Reusable UI components
-    │   ├── ui/              # Shadcn primitive components (button, select, popover, calendar, etc.)
-    │   ├── Hero.tsx         # Product hero section
-    │   ├── Features.tsx     # Feature showcasing component
-    │   ├── Pricing.tsx      # Razorpay payment & pricing tier card component
-    │   ├── Navbar.tsx       # Header navigation with Better Auth sign-in triggers
-    │   └── ...              # Other layout/aesthetic components
-    ├── lib/                 # Core utilities
-    │   ├── auth.ts          # Better Auth backend server configurations
-    │   └── auth-client.ts   # Better Auth client hooks
-    ├── server/              # Backend server logic
-    │   ├── api/             # tRPC router declarations and procedures
-    │   ├── db/              # Drizzle ORM database client & table schemas
-    │   ├── agent.ts         # AI Agent logic and capabilities (Vercel AI SDK)
-    │   └── corsair.ts       # Corsair SDK initialization
-    ├── styles/              # Global stylesheet with Tailwind CSS rules
-    └── trpc/                # React-Query / tRPC configuration
-```
-
----
-
-##  Database Diagram
-
-Neurosync uses a robust PostgreSQL database managed by **Drizzle ORM**. The schema is split between Corsair's integration/account state tables and Better Auth's user/session tables.
-
-```mermaid
-erDiagram
-    user ||--o{ session : "has"
-    user ||--o{ account : "links"
-    user ||--o{ corsairAccounts : "associates (tenantId)"
-    corsairIntegrations ||--o{ corsairAccounts : "has"
-    corsairAccounts ||--o{ corsairEntities : "owns"
-    corsairAccounts ||--o{ corsairEvents : "generates"
-
-    user {
-        text id PK
-        text name
-        text email
-        boolean emailVerified
-        text image
-        user_role role
-        timestamp createdAt
-        timestamp updatedAt
-    }
-
-    session {
-        text id PK
-        timestamp expiresAt
-        text token
-        timestamp createdAt
-        timestamp updatedAt
-        text ipAddress
-        text userAgent
-        text userId FK
-    }
-
-    account {
-        text id PK
-        text accountId
-        text providerId
-        text userId FK
-        text accessToken
-        text refreshToken
-        text idToken
-        timestamp accessTokenExpiresAt
-        timestamp refreshTokenExpiresAt
-        text scope
-        text password
-        timestamp createdAt
-        timestamp updatedAt
-    }
-
-    verification {
-        text id PK
-        text identifier
-        text value
-        timestamp expiresAt
-        timestamp createdAt
-        timestamp updatedAt
-    }
-
-    corsairIntegrations {
-        text id PK
-        timestamp createdAt
-        timestamp updatedAt
-        text name
-        jsonb config
-        text dek
-    }
-
-    corsairAccounts {
-        text id PK
-        timestamp createdAt
-        timestamp updatedAt
-        text tenantId FK
-        text integrationId FK
-        jsonb config
-        text dek
-    }
-
-    corsairEntities {
-        text id PK
-        timestamp createdAt
-        timestamp updatedAt
-        text accountId FK
-        text entityId
-        text entityType
-        text version
-        jsonb data
-    }
-
-    corsairEvents {
-        text id PK
-        timestamp createdAt
-        timestamp updatedAt
-        text accountId FK
-        text eventType
-        jsonb payload
-        text status
-    }
-```
-
----
-
-##  Tech Stack
-
-- **Framework**: Next.js 15+ (App Router)
-- **Styling**: Tailwind CSS v4 & Framer Motion
-- **Authentication**: Better Auth (with Google OAuth)
-- **Payments & Billing**: Razorpay
-- **Database**: PostgreSQL with Drizzle ORM
-- **API & RPC**: tRPC (Type-safe APIs)
-- **AI Engine**: Vercel AI SDK, OpenAI
-- **Integrations Framework**: Corsair
-
----
-
-##  Getting Started
-
-### 1. Environment Variables
-
-Create a `.env` file based on `.env.example` and populate it with the required keys:
-
-```env
-# Database
-DATABASE_URL="postgresql://user:password@host/dbname"
-
-# Better Auth (Authentication)
-BETTER_AUTH_SECRET="a-secure-32-character-secret-key"
-NEXT_PUBLIC_APP_URL="http://localhost:3000"
-GOOGLE_CLIENT_ID="your-google-oauth-client-id"
-GOOGLE_CLIENT_SECRET="your-google-oauth-client-secret"
-
-# Corsair Encryption Key
-CORSAIR_KEK="base64-encoded-secret-key"
-
-# OpenAI for AI Agent (Optional)
-OPENAI_API_KEY="sk-..."
-
-# Razorpay (Payments & Subscriptions - Optional)
-RAZORPAY_KEY_ID="rzp_test_..."
-RAZORPAY_KEY_SECRET="your-razorpay-key-secret"
-NEXT_PUBLIC_RAZORPAY_KEY_ID="rzp_test_..."
-```
-
-### 2. Install Dependencies
-
-Using `pnpm` (configured in packageManager):
+Run the following command from the repository root.
 
 ```bash
 pnpm install
 ```
 
-### 3. Database Setup
+### 2. Configure Google OAuth
 
-Push the schema structure to your PostgreSQL database:
+1. Open the [Google Cloud OAuth Clients page](https://console.cloud.google.com/auth/clients) and select or create a project.
+2. Create an OAuth client of type **Web application**.
+3. Add the following **Authorized JavaScript origin**.
+
+   ```text
+   http://localhost:3000
+   ```
+
+4. Add both **Authorized redirect URIs**.
+
+   ```text
+   http://localhost:3000/api/auth/callback/google
+   http://localhost:3000/api/corsair-callback
+   ```
+
+   The first callback handles Google sign-in through Better Auth. The second handles Gmail and Calendar authorization through Corsair.
+
+5. In the [Google Cloud API Library](https://console.cloud.google.com/apis/library), enable the **Gmail API** and **Google Calendar API**.
+6. Configure the OAuth consent screen. For an external application in testing mode, add the Gmail accounts you will use under **Google Auth Platform → Audience → Test users**.
+7. Copy the OAuth client ID and client secret into your local environment file.
+
+Gmail integrations request Gmail modify, labels, send, and compose permissions; Calendar requests calendar access. Refer to the [Google OAuth documentation](https://developers.google.com/identity/protocols/oauth2/web-server) when configuring authorization.
+
+### 3. Configure environment variables
+
+Create a file named `.env` in the project root, beside `package.json`. For a fresh checkout, copy the template using the following command.
 
 ```bash
+cp .env.example .env
+```
+
+In PowerShell, use `Copy-Item .env.example .env` instead. Add the full set of settings below, replacing the placeholders with your own values.
+
+```env
+# PostgreSQL (matches the default local Docker Compose service)
+DATABASE_URL="postgresql://postgres:password@localhost:5432/google-demo"
+
+# Better Auth and Google OAuth
+BETTER_AUTH_SECRET="your-generated-secret"
+GOOGLE_CLIENT_ID="your-google-oauth-client-id"
+GOOGLE_CLIENT_SECRET="your-google-oauth-client-secret"
+NEXT_PUBLIC_APP_URL="http://localhost:3000"
+
+# Corsair
+CORSAIR_KEK="your-generated-base64-encryption-key"
+APP_URL="http://localhost:3000"
+
+# AI Agent (optional until you use the assistant)
+OPENAI_API_KEY=""
+
+# Razorpay payments (optional for local development)
+RAZORPAY_KEY_ID=""
+RAZORPAY_KEY_SECRET=""
+NEXT_PUBLIC_RAZORPAY_KEY_ID=""
+```
+
+Generate a random 32-byte Base64 secret by running the following command **twice**. Use one output for `BETTER_AUTH_SECRET` and the other for `CORSAIR_KEK`.
+
+```bash
+node -e "console.log(require('node:crypto').randomBytes(32).toString('base64'))"
+```
+
+Keep the same Corsair encryption key when reusing a database, since it is needed to decrypt previously stored credentials.
+
+- `APP_URL` supplies Corsair's callback base URL and defaults to `http://localhost:3000`. Keep it consistent with `NEXT_PUBLIC_APP_URL`.
+- If you customize the Docker PostgreSQL password, set `DB_PASSWORD` and update `DATABASE_URL` to match the initialized database.
+- Set `OPENAI_API_KEY` to your own API key to activate the AI Agent. Use Razorpay test credentials when developing payment functionality.
+
+The application validates required environment variables in `src/env.js`. Keep `.env` private and never commit real API keys, client secrets, or encryption keys.
+
+### 4. Start PostgreSQL and initialize the database
+
+Open Docker Desktop and wait for its engine to start. Run the following command from the project root.
+
+```bash
+docker compose up -d postgres
+```
+
+Wait until PostgreSQL is accepting connections, then apply the schema.
+
+```bash
+docker compose exec postgres pg_isready -U postgres -d google-demo
 pnpm db:push
 ```
 
-To inspect or interact with your database tables locally:
+Use `pnpm db:push` for the initial local setup and when the development schema changes. If you already have PostgreSQL running elsewhere, configure `DATABASE_URL` for that database and apply the schema there.
 
-```bash
-pnpm db:studio
-```
-
-### 4. Running the Project
-
-To run only the frontend dev server:
+### 5. Run the development server
 
 ```bash
 pnpm dev
 ```
 
-To boot up the complete workspace environment, including the local database setup, Drizzle studio, and a local ngrok tunnel (for handling incoming webhooks):
+Open [http://localhost:3000](http://localhost:3000). Sign in with your Google account.
 
-```bash
-pnpm dev:all
+### 6. Initialize Gmail and Calendar integration credentials
+
+Better Auth sign-in and Corsair integration authorization are separate. The first time you set up a local database, initialize the OAuth client credentials for both Corsair plugins.
+
+After signing in, open [http://localhost:3000/api/debug-set](http://localhost:3000/api/debug-set) on your local development server. A successful response has the following format.
+
+```json
+{
+  "success": true,
+  "message": "Credentials set successfully via Next.js"
+}
 ```
 
-The application is reachable at `http://localhost:3000`.
+Return to [http://localhost:3000/gmail](http://localhost:3000/gmail), then connect Gmail and Google Calendar from the connection dialog or the [onboarding page](http://localhost:3000/onboarding). Approve the requested Google permissions.
+
+The debug setup route writes the OAuth client credentials from your environment into the local Corsair integration configuration. Repeat this initialization after creating a fresh database or changing the Google OAuth credentials.
+
+> This setup endpoint is intended for local development. Restrict or remove it before exposing the application publicly.
+
+### Running the project after initial setup
+
+Start Docker Desktop, then run the following commands.
+
+```bash
+docker compose up -d postgres
+pnpm dev
+```
+
+Keep PostgreSQL running while using the app. You only need to configure credentials and initialize the database when setting up a new environment.
+
+## Development commands
+
+| Command | Purpose |
+| --- | --- |
+| `pnpm dev` | Start Next.js with Turbopack on port 3000 |
+| `pnpm typecheck` | Check TypeScript without emitting files |
+| `pnpm db:push` | Apply the Drizzle schema to the configured development database |
+| `pnpm db:generate` | Generate SQL migrations after schema changes |
+| `pnpm db:migrate` | Apply generated migrations |
+| `pnpm db:studio` | Browse the database with Drizzle Studio |
+| `pnpm format:check` | Check source formatting |
+| `pnpm exec next build` | Create a production build with a configured environment |
+| `pnpm start` | Serve a completed production build |
+| `docker compose stop postgres` | Stop the local database while retaining its data |
+
+The optional `pnpm dev:all` helper uses `start-database.sh`, Drizzle Studio, and an ngrok tunnel. It requires Bash (WSL on Windows), a working Docker/Podman installation, and configured ngrok credentials. Use this as an alternative to the manual Docker database startup above; ngrok is not necessary for local Google sign-in.
+
+## Application architecture
+
+```mermaid
+flowchart LR
+    U[Next.js workspace] --> A[Better Auth]
+    U --> T[tRPC API]
+    A --> DB[(PostgreSQL)]
+    T --> DB
+    T --> Agent[OpenAI Agents SDK]
+    T --> C[Corsair]
+    Agent --> C
+    C --> G[Gmail and Google Calendar]
+    C --> DB
+    U --> P[Payment API]
+    P --> R[Razorpay]
+```
+
+1. For **authentication**, Better Auth creates user sessions using Google OAuth. Authentication uses its own callback and PostgreSQL tables.
+2. For **account connections**, Corsair creates user tenants and initiates Google authorization through `/api/connect`. The `/api/corsair-callback` route completes Gmail or Calendar connections.
+3. For **workspace requests**, the browser communicates with tRPC routers for Gmail, Calendar, the assistant, and billing. Corsair provides Google API access and stores integration/account configuration in PostgreSQL.
+4. For **AI execution**, the assistant sends a prompt to `assistant.runPrompt`. The OpenAI agent selects registered Gmail and Calendar tools and invokes them through the user's Corsair tenant.
+5. For **payments**, the order and verification routes call Razorpay and update the user's plan representation. The current upgrade implementation uses the user role as a demonstration of Pro access.
+
+### Database model
+
+```mermaid
+erDiagram
+    user ||--o{ session : has
+    user ||--o{ account : links
+    user ||--o{ corsair_accounts : "logical tenant association"
+    corsair_integrations ||--o{ corsair_accounts : contains
+    corsair_accounts ||--o{ corsair_entities : owns
+    corsair_accounts ||--o{ corsair_events : records
+
+    user {
+        text id PK
+        text email
+        text name
+        text image
+        user_role role
+    }
+    corsair_accounts {
+        text id PK
+        text tenant_id
+        text integration_id FK
+        jsonb config
+        text dek
+    }
+```
+
+Better Auth stores users, OAuth accounts, sessions, and verification records. Corsair stores integration configurations, tenant accounts, entities, and events. See [the Drizzle schema](src/server/db/schema.ts) for the complete table definitions.
+
+## Project structure
+
+```text
+neurosync/
+├── .env.example                  # Local environment template
+├── docker-compose.yml            # PostgreSQL and optional services
+├── drizzle.config.ts             # Drizzle configuration
+├── drizzle/                      # Database migrations
+├── package.json                  # Dependencies and scripts
+├── public/                       # Public assets and API schema
+└── src/
+    ├── app/
+    │   ├── api/
+    │   │   ├── auth/             # Better Auth handler
+    │   │   ├── connect/          # Start integration OAuth
+    │   │   ├── corsair-callback/ # Finish integration OAuth
+    │   │   ├── debug-set/        # Local Corsair credential setup
+    │   │   ├── create-order/     # Razorpay order creation
+    │   │   ├── verify-payment/   # Payment signature verification
+    │   │   ├── trpc/             # tRPC HTTP handler
+    │   │   └── webhooks/         # Integration webhook handler
+    │   ├── gmail/                # Workspace dashboard and styles
+    │   ├── onboarding/           # Connect Google accounts
+    │   ├── docs/                 # API reference
+    │   └── _components/          # Gmail dashboard, AI assistant, charts
+    ├── components/               # Landing page and shared UI
+    ├── lib/                      # Better Auth and client utilities
+    ├── server/
+    │   ├── api/routers/          # Gmail, Calendar, Assistant, Billing APIs
+    │   ├── db/                   # Drizzle database client and schema
+    │   ├── agent.ts              # OpenAI Agent and registered tools
+    │   └── corsair.ts            # Gmail and Calendar plugin configuration
+    ├── styles/                   # Global styles
+    ├── trpc/                     # tRPC and TanStack Query setup
+    └── env.js                    # Environment variable validation
+```
+
+## Tech stack
+
+| Layer | Technology |
+| --- | --- |
+| Framework | Next.js 15, React 19, TypeScript |
+| UI | Tailwind CSS v4, shadcn/ui, Framer Motion, Lucide icons |
+| Authentication | Better Auth and Google OAuth |
+| Database | PostgreSQL 15 (local Docker), Drizzle ORM |
+| API | tRPC, TanStack Query, Zod |
+| AI | OpenAI Agents SDK (`@openai/agents`) |
+| Integrations | Corsair, Gmail and Google Calendar plugins |
+| Payments | Razorpay |
+
+## Troubleshooting
+
+| Error or symptom | Solution |
+| --- | --- |
+| `istall` is not recognized | Use `pnpm install` or `pnpm i`. |
+| Invalid environment variables / received undefined | Create the root `.env` file and provide all required values. |
+| `ECONNREFUSED` or sign-in API returns 500 | Start Docker Desktop and `docker compose up -d postgres`. Check the database URL and apply the schema with `pnpm db:push`. |
+| `redirect_uri_mismatch` (Google Error 400) | Register both exact callback URLs under the OAuth client's authorized redirect URIs. Match the protocol, host, port, and path. |
+| `client_id not configured for 'gmail'` or `'googlecalendar'` | Initialize both Corsair plugins through the local `/api/debug-set` setup route. |
+| Google access denied while connecting a service | Check whether the Gmail and Calendar APIs are enabled, the consent screen is configured, and the account is an authorized test user. |
+| AI Agent reports missing `OPENAI_API_KEY` | Add your OpenAI API key to the root `.env` and restart `pnpm dev`. |
+| Payment gateway not configured | Set the Razorpay test key ID, secret, and public key ID. Restart the development server. |
+| App works but port 3000 is busy after restarting | Stop the previous development process or use a different port and update both app URLs and the Google OAuth redirects accordingly. |
+
+## Production considerations
+
+For public deployment, use HTTPS application URLs, a managed database with appropriate access controls, and production-specific OAuth credentials and redirect URLs. The local debug credential route, demo authentication paths, and demonstration payment upgrade implementation should be reviewed and hardened before relying on them for production data or billing.
+
+See the source files above for the current implementation and [Contributing](CONTRIBUTING.md) for contribution guidelines.
