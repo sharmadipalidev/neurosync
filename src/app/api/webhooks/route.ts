@@ -2,8 +2,14 @@ import { processWebhook } from "corsair";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { corsair } from "@/server/corsair";
+import { auth } from "@/lib/auth";
+import { env } from "@/env";
 
 export async function POST(request: NextRequest) {
+  // Only authenticated local test dispatch is supported. External delivery needs verified provider identity and subscription ownership.
+  if (env.NODE_ENV !== "development") return NextResponse.json({ error: "Webhook delivery is not configured" }, { status: 503 });
+  const session = await auth.api.getSession({ headers: request.headers });
+  if (!session?.user.id) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const headers: Record<string, string> = {};
   request.headers.forEach((value, key) => {
     headers[key] = value;
@@ -20,7 +26,7 @@ export async function POST(request: NextRequest) {
     body = text && text.trim() ? text : {};
   }
 
-  const tenantId = "dev";
+  const tenantId = session.user.id;
 
   const result = await processWebhook(corsair, headers, body, { tenantId });
 
@@ -57,8 +63,8 @@ export async function POST(request: NextRequest) {
 
 export async function GET() {
   return NextResponse.json({
-    status: "ok",
-    message: "Webhook endpoint is active",
+    status: env.NODE_ENV === "development" ? "local test" : "not configured",
+    message: "External provider webhook delivery requires verified subscription routing",
     timestamp: new Date().toISOString(),
   });
 }

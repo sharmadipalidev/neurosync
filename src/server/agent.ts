@@ -1,4 +1,4 @@
-import { Agent, run, tool } from "@openai/agents";
+import { Agent, Runner, tool } from "@openai/agents";
 import { z } from "zod";
 
 import { corsair } from "@/server/corsair";
@@ -38,8 +38,10 @@ function createAssistantAgent(tenant: CorsairTenant) {
         strict: true,
         execute: async ({ to, subject, body }) => {
             const raw = buildRawEmail({ to, subject, body });
-            const result = await tenant.gmail.api.messages.send({ raw });
-            return `Email sent to ${to}${result.id ? ` (message ${result.id})` : ""}.`;
+            try {
+                const result = await tenant.gmail.api.messages.send({ raw });
+                return `Email sent to ${to}${result.id ? ` (message ${result.id})` : ""}.`;
+            } catch { return "Failed to send email. Check the Gmail connection."; }
         },
     });
 
@@ -58,6 +60,7 @@ function createAssistantAgent(tenant: CorsairTenant) {
         strict: true,
         execute: async ({ summary, description, start, end, colorId, attendeeEmail }) => {
             const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+            try {
             const result = await tenant.googlecalendar.api.events.create({
                 calendarId: "primary",
                 conferenceDataVersion: 1,
@@ -73,6 +76,7 @@ function createAssistantAgent(tenant: CorsairTenant) {
             });
 
             return `Calendar event created: ${result.summary ?? summary}${result.id ? ` (event ${result.id})` : ""}. Link: ${result.hangoutLink ?? "none"}`;
+            } catch { return "Failed to create event. Check the Calendar connection."; }
         },
     });
 
@@ -115,7 +119,7 @@ function createAssistantAgent(tenant: CorsairTenant) {
                 
                 return JSON.stringify(fullMessages.filter(Boolean));
             } catch (e: any) {
-                return `Failed to search emails: ${e.message}`;
+                return "Failed to search emails. Check the Gmail connection.";
             }
         }
     });
@@ -147,7 +151,7 @@ function createAssistantAgent(tenant: CorsairTenant) {
                 }));
                 return JSON.stringify(events);
             } catch (e: any) {
-                return `Failed to get calendar events: ${e.message}`;
+                return "Failed to get calendar events. Check the Calendar connection.";
             }
         }
     });
@@ -167,13 +171,14 @@ function createAssistantAgent(tenant: CorsairTenant) {
                 });
                 return `Email ${id} archived successfully.`;
             } catch (e: any) {
-                return `Failed to archive email: ${e.message}`;
+                return "Failed to archive email. Check the Gmail connection.";
             }
         }
     });
 
     return new Agent({
         name: "corsair-assistant",
+        modelSettings: { store: false },
         instructions: [
             "You are a concise operations assistant for Gmail and Google Calendar.",
             `The current date and time is: ${new Date().toString()}. Your timezone is ${Intl.DateTimeFormat().resolvedOptions().timeZone}. Provide all dates in local time without UTC conversions.`,
@@ -210,7 +215,8 @@ export async function runAssistantPrompt(prompt: string, tenant: CorsairTenant, 
     }
     messages.push({ role: "user", content: prompt });
 
-    const result = await run(agent, messages as any);
+    const runner = new Runner({ tracingDisabled: true, traceIncludeSensitiveData: false });
+    const result = await runner.run(agent, messages as any);
 
     return {
         output: result.finalOutput ?? "",

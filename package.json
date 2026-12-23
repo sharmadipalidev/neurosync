@@ -7,8 +7,8 @@
     "build": "SKIP_ENV_VALIDATION=1 next build",
     "check": "next lint && tsc --noEmit",
     "db:generate": "drizzle-kit generate",
-    "db:migrate": "drizzle-kit migrate",
-    "db:push": "drizzle-kit push",
+    "db:migrate": "drizzle-kit migrate && tsx src/server/db/protect-auth-tokens.ts",
+    "db:push": "drizzle-kit push && tsx src/server/db/protect-auth-tokens.ts",
     "db:studio": "drizzle-kit studio",
     "dev": "next dev --turbo",
     "dev:all": "bash ./start-database.sh && concurrently -c \"blue,green,magenta\" -n \"next,studio,ngrok\" \"pnpm dev\" \"pnpm run db:studio\" \"ngrok http 3000\"",
@@ -19,7 +19,9 @@
     "preview": "next build && next start",
     "start": "next start",
     "typecheck": "tsc --noEmit",
-    "test-script": "tsx src/server/test.ts"
+    "test-script": "tsx src/server/test.ts",
+    "db:protect-auth-tokens": "tsx src/server/db/protect-auth-tokens.ts",
+    "test:rbac": "tsx src/server/rbac.test.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

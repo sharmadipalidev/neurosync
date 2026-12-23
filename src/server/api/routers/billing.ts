@@ -1,11 +1,11 @@
-import { createTRPCRouter, protectedProcedure } from "@/server/api/trpc";
+import { createTRPCRouter, sessionProcedure } from "@/server/api/trpc";
 import { user } from "@/server/db/schema";
 import { eq } from "drizzle-orm";
 
 export const billingRouter = createTRPCRouter({
-  getUserPlan: protectedProcedure.query(async ({ ctx }) => {
+  getUserPlan: sessionProcedure.query(async ({ ctx }) => {
     const dbUser = await ctx.db
-      .select({ role: user.role })
+      .select({ role: user.role, billingRole: user.billingRole })
       .from(user)
       .where(eq(user.id, ctx.userId))
       .limit(1)
@@ -13,7 +13,7 @@ export const billingRouter = createTRPCRouter({
 
     return {
       role: dbUser?.role ?? "user",
-      plan: dbUser?.role === "admin" ? "Pro" : "Starter/Free",
+      plan: dbUser?.billingRole === "admin" ? "Pro" : "Starter/Free",
     };
   }),
 });

@@ -1,6 +1,6 @@
 # System Architecture
 
-> Last updated: 2026-12-21. Neurosync combines mail, scheduling and an assistant in one Next.js app.
+> Last updated: 2026-12-23. Neurosync combines mail, scheduling and an assistant in one Next.js app.
 
 ---
 
@@ -24,7 +24,7 @@ The root `ARCHITECTURE.md` describes an earlier design. The current implementati
 
 ### Tenant provisioning
 
-`src/server/api/trpc.ts` records provisioned IDs to avoid repeating setup on every request.
+`src/server/corsair.ts` shares pending tenant setup and records provisioned IDs to avoid redundant setup. Unique database indexes prevent duplicate integration and tenant/account mappings. A conflicting insert can retry after the other process succeeds.
 
 **Trade-off accepted:** Each process keeps its own set. A fresh process repeats setup, and the set has no eviction policy.
 
@@ -59,11 +59,13 @@ sequenceDiagram
 
 | Order | Stage             | Scope                         | Purpose                                                                                       |
 | ----- | ----------------- | ----------------------------- | --------------------------------------------------------------------------------------------- |
-| 1     | Route and context | HTTP tRPC                     | Pass request headers to Better Auth, resolve demo fallback if applicable and attach database. |
+| 1     | Route and context | HTTP tRPC                     | Verify the Better Auth session and load the access role from PostgreSQL. Reject a mismatched client workspace ID. |
 | 2     | timingMiddleware  | Public and protected          | Measure procedure execution around the downstream call.                                       |
-| 3     | authMiddleware    | Protected                     | Reject absent user ID, provision if needed and attach `corsair.withTenant`.                   |
-| 4     | Input parser      | Procedures with input schemas | Validate with Zod before the resolver.                                                        |
-| 5     | Resolver          | Selected procedure            | Read or mutate data and return through SuperJSON.                                             |
+| 3     | sessionMiddleware | Protected and admin           | Reject absent identity or role. |
+| 4     | adminProcedure or workspaceProcedure | Admin or workspace | Require admin and write an audit record, or count successful feature requests. |
+| 5     | authMiddleware | Google workspace | Provision and attach only the signed-in user's Corsair tenant. |
+| 6     | Input parser      | Procedures with input schemas | Validate with Zod before the resolver.                                                        |
+| 7     | Resolver          | Selected procedure            | Read or mutate data and return through SuperJSON.                                             |
 
 ## Server Architecture
 
@@ -72,7 +74,7 @@ sequenceDiagram
 | Path                                                 | Responsibility                                                                                                      |
 | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
 | `src/app/api/`                                       | HTTP endpoints for tRPC, auth, integrations, webhooks and checkout. Standalone handlers implement their own checks. |
-| `src/server/api/root.ts`                             | Registers gmail, calendar, assistant, billing and the public post example.                                          |
+| `src/server/api/root.ts`                             | Registers Gmail, Calendar, assistant, billing, workspace, admin, and the public post example.                                          |
 | `src/server/api/routers/`                            | Defines inputs and chooses database, provider or agent operations.                                                  |
 | `src/server/agent.ts`                                | Builds tools around the tenant passed by the assistant router.                                                      |
 | `src/server/db/index.ts` and `src/server/corsair.ts` | Share a Postgres connection. Development reuses the connection across hot reloads.                                  |
@@ -89,13 +91,13 @@ After a provider label change, `modifyMessage` patches cached labels. A failed p
 
 ### Assistant execution
 
-`assistant.runPrompt` accepts a prompt and optional user/assistant turns. The server builds the message list and awaits the agent result. Tools can search, send and archive mail, list events and create meetings. The agent receives the same tenant as the calling procedure.
+`assistant.runPrompt` accepts a prompt and conversation ID. The server checks the user's AI-processing consent, loads history scoped to the authenticated user, and runs tools using that user's Corsair tenant. Two completed turns append atomically to the owner-scoped conversation record. A conversation deleted during processing is not recreated. Agent tracing and response storage are disabled.
 
 ## Client Architecture
 
 ### Data Flow
 
-TanStack Query owns remote data. React state holds the active tab, message selection and forms. The assistant panel saves sessions under `neurosync_chat_sessions` in browser storage. This key has no user ID.
+TanStack Query owns remote data. React state holds the active tab, message selection and forms. Tasks and conversations are stored in PostgreSQL. The query cache and tRPC client are recreated when the authenticated identity changes. Old shared personal-data storage keys are removed on startup.
 
 ### Component Organization
 
@@ -109,16 +111,16 @@ The dashboard prefetches message details on hover and invalidates message lists 
 
 ### Authentication Flow
 
-Better Auth handles Google identity. Its database hooks attempt Corsair setup. Gmail and Calendar consent run separately. The integration callback compares the returned state with an HTTP-only cookie before processing the code and clears the cookie on success.
+Better Auth verifies Google identity and issues a signed HTTP-only session cookie. Database hooks provision each user's Corsair tenant. Gmail and Calendar consent run separately. The connection route signs the Corsair OAuth state, user ID and session ID into an HTTP-only cookie. The callback verifies this signature against the current session before exchanging the authorization code.
 
 ### Authorization Model
 
-Protected procedures require a resolved ID. Demo requests can resolve a shared database identity without a signed-in session. The public post example has no authentication middleware. The connection, setup and webhook handlers have separate limitations listed in [known issues](documentation.md#known-issues).
+Protected procedures require an authenticated database identity. Application records are filtered by that user ID and Corsair clients use the same tenant ID. The demo uses in-memory sample data. The separate admin page and admin tRPC router require the database access role. Their queries expose only account profiles, connection flags, session activity and application request counts. Administrative access attempts by authenticated users produce audit records. No admin resolver accesses private workspace content or Google credentials. Billing entitlement is separate from authorization.
 
 ### Input Validation
 
-Zod constrains list sizes and prompt length. History roles are restricted to user and assistant. The history array has no explicit length limit. Payment handlers parse JSON independently of tRPC.
+Zod constrains list sizes, prompt length, workspace identifiers, task statuses, administrator search, and payment signature input. Conversation history is loaded from the authenticated user's database record. Payment verification also requires an owned server-created order.
 
 ## Testing Strategy
 
-`src/server/test.ts` is a manual calendar call with empty headers. It provides no session for the protected procedure and catches errors. No assertion-based test suite was found. `pnpm check` runs lint and type checking.
+`pnpm test:rbac` runs an assertion-based integration suite with temporary local database users and signed Better Auth session cookies. It exercises role restrictions, private task/conversation/cache isolation, OAuth state validation, admin projections and auditing. `pnpm typecheck` checks types. Real Google consent requires separate end-to-end testing with Google accounts.

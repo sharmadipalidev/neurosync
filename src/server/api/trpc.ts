@@ -9,17 +9,14 @@
 import { initTRPC, TRPCError } from "@trpc/server";
 import superjson from "superjson";
 import { ZodError } from "zod";
-import { auth } from "@/lib/auth";
-import crypto from "crypto";
+import { getIdentity, auditAdminAccess } from "@/server/authorization";
+
 
 import { db } from "@/server/db";
-import { corsair } from "@/server/corsair";
-import { setupCorsair } from "corsair";
-import { user } from "@/server/db/schema";
-import { eq } from "drizzle-orm";
+import { corsair, ensureCorsairTenant } from "@/server/corsair";
+import { appUsage } from "@/server/db/schema";
+import { sql } from "drizzle-orm";
 
-// Cache of provisioned tenant IDs to avoid calling setupCorsair on every request
-const provisionedTenants = new Set<string>();
 
 /**
  * 1. CONTEXT
@@ -34,58 +31,12 @@ const provisionedTenants = new Set<string>();
  * @see https://trpc.io/docs/server/context
  */
 export const createTRPCContext = async (opts: { headers: Headers }) => {
-  const session = await auth.api.getSession({ headers: opts.headers });
-  let userId = session?.user?.id;
-
-  const cookies = opts.headers.get("cookie") || "";
-  const isDemoCookie = cookies.includes("isDemoMode=true");
-  
-  console.log("[TRPC Context] Incoming headers x-demo-mode:", opts.headers.get("x-demo-mode"));
-  console.log("[TRPC Context] isDemoCookie:", isDemoCookie);
-
-  if (!userId && (opts.headers.get("x-demo-mode") === "true" || isDemoCookie)) {
-    console.log("[TRPC Context] Entering demo mode fallback");
-    let demoUser = await db
-      .select({ id: user.id })
-      .from(user)
-      .where(eq(user.email, "mukumaomao@gmail.com"))
-      .limit(1)
-      .then(rows => rows[0]);
-
-    // Auto-create the demo user if they don't exist in the database
-    if (!demoUser) {
-      const newId = crypto.randomUUID();
-      console.log("[TRPC Context] Demo user not found, auto-creating with id:", newId);
-      await db.insert(user).values({
-        id: newId,
-        name: "maomao",
-        email: "mukumaomao@gmail.com",
-        emailVerified: true,
-        createdAt: new Date(),
-        updatedAt: new Date(),
-      });
-      demoUser = { id: newId };
-    }
-
-    userId = demoUser.id;
-    console.log("[TRPC Context] Demo Mode fallback to userId:", userId);
+  const identity = await getIdentity(opts.headers);
+  const expectedUser = opts.headers.get("x-workspace-user");
+  if (expectedUser && expectedUser !== (identity?.id ?? "anonymous")) {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "Your account changed. Refresh and try again." });
   }
-
-  if (!userId) {
-    const cookie = opts.headers.get("cookie");
-    console.log("[TRPC Context] No session found. Cookie header present:", !!cookie);
-    if (cookie) {
-      console.log("[TRPC Context] Cookie keys:", cookie.split(";").map(c => c.trim().split("=")[0]));
-    }
-  } else {
-    console.log("[TRPC Context] Session found for user:", userId);
-  }
-
-  return {
-    db,
-    userId,
-    ...opts,
-  };
+  return { db, userId: identity?.id, role: identity?.role, ...opts };
 };
 
 /**
@@ -163,20 +114,37 @@ export const publicProcedure = t.procedure.use(timingMiddleware);
  * Google credentials and API access. OAuth tokens are managed by Corsair
  * internally after the user connects via /api/connect.
  */
-const authMiddleware = t.middleware(async ({ ctx, next }) => {
-  if (!ctx.userId) {
-    throw new TRPCError({
-      code: "UNAUTHORIZED",
-      message: "You must be signed in to access this resource.",
-    });
+const sessionMiddleware = t.middleware(({ ctx, next }) => {
+  if (!ctx.userId || !ctx.role) {
+    throw new TRPCError({ code: "UNAUTHORIZED", message: "Sign in to access this resource." });
   }
+  return next({ ctx: { ...ctx, userId: ctx.userId, role: ctx.role } });
+});
 
-  // Auto-provision this tenant in Corsair if not already done.
-  // setupCorsair is idempotent — creates integration + account rows if missing.
-  if (!provisionedTenants.has(ctx.userId)) {
-    await setupCorsair(corsair, { tenantId: ctx.userId });
-    provisionedTenants.add(ctx.userId);
+export const sessionProcedure = publicProcedure.use(sessionMiddleware);
+
+// Only record feature and date, never request inputs, content, or credentials.
+export const workspaceProcedure = sessionProcedure.use(async ({ ctx, path, next }) => {
+  const result = await next();
+  if (result.ok) {
+    const feature = path.split(".")[0] ?? "workspace";
+    const day = new Date().toISOString().slice(0, 10);
+    await ctx.db.insert(appUsage).values({ userId: ctx.userId, feature, day, count: 1 })
+      .onConflictDoUpdate({ target: [appUsage.userId, appUsage.day, appUsage.feature], set: { count: sql`${appUsage.count} + 1` } })
+      .catch(() => console.error("Unable to record feature usage"));
   }
+  return result;
+});
+
+export const adminProcedure = sessionProcedure.use(async ({ ctx, path, next }) => {
+  const allowed = ctx.role === "admin";
+  await auditAdminAccess(ctx.userId, path, allowed);
+  if (!allowed) throw new TRPCError({ code: "FORBIDDEN", message: "Administrator access required." });
+  return next();
+});
+
+const authMiddleware = workspaceProcedure.use(async ({ ctx, next }) => {
+  await ensureCorsairTenant(ctx.userId);
 
   // Get a tenant-scoped Corsair client for this user
   const tenant = corsair.withTenant(ctx.userId);
@@ -198,6 +166,4 @@ const authMiddleware = t.middleware(async ({ ctx, next }) => {
  * Corsair will return an auth-missing error. The frontend should catch this and
  * redirect the user to /api/connect?plugin=gmail to authorize.
  */
-export const protectedProcedure = t.procedure
-  .use(timingMiddleware)
-  .use(authMiddleware);
+export const protectedProcedure = authMiddleware;

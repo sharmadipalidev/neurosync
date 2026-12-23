@@ -28,7 +28,7 @@ export const calendarRouter = createTRPCRouter({
 
         return { items: result.items || [], authError: null };
       } catch (e: any) {
-        console.error("[calendar.listEvents] API Error:", e);
+        console.error("Calendar list failed");
         return { items: [], authError: e?.message || "Unknown error" };
       }
     }),
@@ -108,7 +108,7 @@ export const calendarRouter = createTRPCRouter({
         });
         return { success: true };
       } catch (e: any) {
-        console.error("Delete event failed:", e);
+        console.error("Calendar delete failed");
         const details = e?.response?.data ? JSON.stringify(e.response.data) : (e?.cause ? JSON.stringify(e.cause) : e?.message || "Unknown error");
         throw new Error(`${details}`);
       }

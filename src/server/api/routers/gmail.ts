@@ -87,7 +87,7 @@ export const gmailRouter = createTRPCRouter({
             }
           }
         } catch (dbErr) {
-          console.error("DB cache error:", dbErr);
+          console.error("Gmail cache read failed");
         }
       }
 
@@ -119,7 +119,7 @@ export const gmailRouter = createTRPCRouter({
                   labelIds: fullMsg.labelIds || msg.labelIds,
                 };
               } catch (e) {
-                console.error(`Failed to fetch message metadata for ${msg.id}`, e);
+                console.error("Failed to fetch Gmail message metadata");
                 return msg;
               }
             })
@@ -143,7 +143,7 @@ export const gmailRouter = createTRPCRouter({
                   data: sql`coalesce(${corsairEntities.data}, '{}'::jsonb) || ${JSON.stringify(email)}::jsonb`,
                   updatedAt: new Date(),
                 }
-              }).catch(e => console.error("Cache insert error", e));
+              }).catch(() => console.error("Gmail cache insert failed"));
             }
           }
         }
@@ -217,7 +217,7 @@ export const gmailRouter = createTRPCRouter({
             data: sql`coalesce(${corsairEntities.data}, '{}'::jsonb) || ${JSON.stringify(result)}::jsonb`,
             updatedAt: new Date(),
           }
-        }).catch(e => console.error("Cache insert error", e));
+        }).catch(() => console.error("Gmail cache insert failed"));
       }
 
       return result as any;
@@ -283,7 +283,7 @@ export const gmailRouter = createTRPCRouter({
             stats.starred.total = total;
           }
         } catch (e) {
-          console.error(`Failed to fetch label stats for ${labelId}`, e);
+          console.error("Gmail label stats failed");
         }
       })
     );
@@ -318,7 +318,7 @@ export const gmailRouter = createTRPCRouter({
           count: res.messages?.length ?? res.resultSizeEstimate ?? 0
         };
       } catch (e) {
-        console.error(`Failed to fetch email activity for ${startStr}`, e);
+        console.error("Gmail activity lookup failed");
         return { date: startOfDay.toISOString(), count: 0 };
       }
     });
@@ -451,7 +451,7 @@ export const gmailRouter = createTRPCRouter({
                 eq(corsairEntities.entityId, input.id),
                 eq(corsairEntities.entityType, 'messages')
               )
-            ).catch(e => console.error("Cache update error", e));
+            ).catch(() => console.error("Gmail cache update failed"));
         }
       }
 
@@ -463,7 +463,7 @@ export const gmailRouter = createTRPCRouter({
     const integrations = await ctx.db
       .select({ 
         name: corsairIntegrations.name,
-        config: corsairAccounts.config
+        connected: sql<boolean>`${corsairAccounts.config} ? 'access_token'`
       })
       .from(corsairAccounts)
       .innerJoin(
@@ -474,14 +474,11 @@ export const gmailRouter = createTRPCRouter({
 
     // Only include plugins that have actual credentials stored in their config
     const plugins = integrations
-      .filter((i) => {
-        const conf = i.config as Record<string, any> | null;
-        return conf && Object.keys(conf).length > 0;
-      })
+      .filter(i => i.connected)
       .map((i) => i.name);
 
     return {
-      status: "active",
+      status: process.env.NODE_ENV === "development" ? "local test" : "not configured",
       endpoint: "/api/webhooks",
       userId: ctx.userId,
       plugins,
@@ -491,7 +488,7 @@ export const gmailRouter = createTRPCRouter({
 
   // Disconnect a specific plugin
   disconnectPlugin: protectedProcedure
-    .input(z.object({ plugin: z.string() }))
+    .input(z.object({ plugin: z.enum(["gmail", "googlecalendar"]) }))
     .mutation(async ({ ctx, input }) => {
       const integrationRow = await ctx.db
         .select({ id: corsairIntegrations.id })

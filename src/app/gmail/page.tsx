@@ -1,3 +1,4 @@
+import "@/styles/workspace-theme.css";
 import "./gmail.css";
 import GmailDashboard from "@/app/_components/gmail-dashboard";
 import { HydrateClient } from "@/trpc/server";

@@ -133,24 +133,31 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000). Sign in with your Google account.
 
-### 6. Initialize Gmail and Calendar integration credentials
+### 6. Connect Gmail and Google Calendar
 
-Better Auth sign-in and Corsair integration authorization are separate. The first time you set up a local database, initialize the OAuth client credentials for both Corsair plugins.
+Better Auth sign-in and Corsair integration authorization are separate. Open [the workspace](http://localhost:3000/gmail) or [onboarding](http://localhost:3000/onboarding), then connect Gmail and Calendar individually. The authenticated connection route initializes the OAuth client configuration from server environment variables.
 
-After signing in, open [http://localhost:3000/api/debug-set](http://localhost:3000/api/debug-set) on your local development server. A successful response has the following format.
+### 7. Enable read-only administration
 
-```json
-{
-  "success": true,
-  "message": "Credentials set successfully via Next.js"
-}
+Every new account has `user` access. Existing Pro accounts keep their billing entitlement. After the intended administrator signs in, run this SQL in PostgreSQL (replace the example email).
+
+```sql
+UPDATE "user" SET access_role = 'admin' WHERE email = 'admin@example.com';
 ```
 
-Return to [http://localhost:3000/gmail](http://localhost:3000/gmail), then connect Gmail and Google Calendar from the connection dialog or the [onboarding page](http://localhost:3000/onboarding). Approve the requested Google permissions.
+Run the SQL against the database for the deployment you want to administer. For local Docker, open `docker exec -it google-demo-postgres psql -U postgres -d google-demo` first. Refresh the workspace and select **Admin console** in the sidebar or open `/admin`. Revoke administrative access by setting `access_role = 'user'`.
 
-The debug setup route writes the OAuth client credentials from your environment into the local Corsair integration configuration. Repeat this initialization after creating a fresh database or changing the Google OAuth credentials.
+The admin dashboard lists registered accounts, active users (unexpired sessions), registration dates, access roles, stored connection indicators, and successful feature requests over the last 30 days. It has no private message, event, task, conversation, or credential viewer. Each administrative request records an audit event.
 
-> This setup endpoint is intended for local development. Restrict or remove it before exposing the application publicly.
+### Updating an existing database
+
+Use `pnpm db:migrate` for databases managed by Drizzle migrations, or `pnpm db:push` for databases initialized through the local schema-push workflow. Both commands also encrypt legacy Better Auth credentials with the current authentication secret. Preserve the existing `BETTER_AUTH_SECRET` and `CORSAIR_KEK`. Apply schema and credential protection before deploying the updated app.
+
+The tenant-integrity migration adds unique integration names and one account per tenant/integration. Resolve any pre-existing duplicates before running it. The migration does not delete duplicate data automatically.
+
+Assistant conversations and tasks now live in PostgreSQL. Legacy browser-only history and task keys are removed on app startup because they cannot be assigned to verified owners. New data is isolated by account.
+
+Run `pnpm test:rbac` against an initialized local database to exercise signed sessions, role restrictions, cross-user isolation, read-only admin projections, OAuth state binding, and audit records.
 
 ### Running the project after initial setup
 
@@ -200,8 +207,8 @@ flowchart LR
 1. For **authentication**, Better Auth creates user sessions using Google OAuth. Authentication uses its own callback and PostgreSQL tables.
 2. For **account connections**, Corsair creates user tenants and initiates Google authorization through `/api/connect`. The `/api/corsair-callback` route completes Gmail or Calendar connections.
 3. For **workspace requests**, the browser communicates with tRPC routers for Gmail, Calendar, the assistant, and billing. Corsair provides Google API access and stores integration/account configuration in PostgreSQL.
-4. For **AI execution**, the assistant sends a prompt to `assistant.runPrompt`. The OpenAI agent selects registered Gmail and Calendar tools and invokes them through the user's Corsair tenant.
-5. For **payments**, the order and verification routes call Razorpay and update the user's plan representation. The current upgrade implementation uses the user role as a demonstration of Pro access.
+4. For **AI execution**, the assistant sends a prompt to `assistant.runPrompt`. After accepting AI data processing, the OpenAI agent selects Gmail and Calendar tools and invokes them through the user's Corsair tenant.
+5. For **payments**, the order and verification routes call Razorpay and update the user's plan representation. Checkout verifies ownership of the server-created order and updates the separate billing entitlement.
 
 ### Database model
 
@@ -219,7 +226,8 @@ erDiagram
         text email
         text name
         text image
-        user_role role
+        user_role role "legacy billing"
+        user_role access_role "authorization"
     }
     corsair_accounts {
         text id PK
@@ -248,7 +256,7 @@ neurosync/
     │   │   ├── auth/             # Better Auth handler
     │   │   ├── connect/          # Start integration OAuth
     │   │   ├── corsair-callback/ # Finish integration OAuth
-    │   │   ├── debug-set/        # Local Corsair credential setup
+    │   │   ├── debug-set/        # Retired legacy setup endpoint
     │   │   ├── create-order/     # Razorpay order creation
     │   │   ├── verify-payment/   # Payment signature verification
     │   │   ├── trpc/             # tRPC HTTP handler
@@ -290,7 +298,7 @@ neurosync/
 | Invalid environment variables / received undefined | Create the root `.env` file and provide all required values. |
 | `ECONNREFUSED` or sign-in API returns 500 | Start Docker Desktop and `docker compose up -d postgres`. Check the database URL and apply the schema with `pnpm db:push`. |
 | `redirect_uri_mismatch` (Google Error 400) | Register both exact callback URLs under the OAuth client's authorized redirect URIs. Match the protocol, host, port, and path. |
-| `client_id not configured for 'gmail'` or `'googlecalendar'` | Initialize both Corsair plugins through the local `/api/debug-set` setup route. |
+| `client_id not configured for 'gmail'` or `'googlecalendar'` | Check the Google OAuth environment settings and retry the authenticated connection flow. |
 | Google access denied while connecting a service | Check whether the Gmail and Calendar APIs are enabled, the consent screen is configured, and the account is an authorized test user. |
 | AI Agent reports missing `OPENAI_API_KEY` | Add your OpenAI API key to the root `.env` and restart `pnpm dev`. |
 | Payment gateway not configured | Set the Razorpay test key ID, secret, and public key ID. Restart the development server. |
@@ -298,6 +306,6 @@ neurosync/
 
 ## Production considerations
 
-For public deployment, use HTTPS application URLs, a managed database with appropriate access controls, and production-specific OAuth credentials and redirect URLs. The local debug credential route, demo authentication paths, and demonstration payment upgrade implementation should be reviewed and hardened before relying on them for production data or billing.
+For public deployment, use HTTPS application URLs, a managed database with appropriate access controls, and production-specific OAuth credentials and redirect URLs. Apply the current database migrations, configure backups and encryption at rest, and complete any required Google OAuth scope verification and security assessment before using production Google data. The application does not accept external webhook delivery until provider verification and tenant subscription routing are configured.
 
 See the source files above for the current implementation and [Contributing](CONTRIBUTING.md) for contribution guidelines.

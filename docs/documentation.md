@@ -1,6 +1,6 @@
 # Neurosync AI Workspace
 
-> Last updated: 2026-12-21. A guide to connecting Google accounts, working with mail and meetings, and running the app locally.
+> Last updated: 2026-12-23. A guide to connecting Google accounts, working with mail and meetings, and running the app locally.
 
 ---
 
@@ -24,7 +24,7 @@ Use month, week or day views to inspect the primary calendar. Create an event wi
 
 ### Work with the assistant
 
-Try “Find my recent emails about the design review” followed by “List my calendar events for tomorrow.” Speech recognition provides voice input in supported browsers. The assistant can send mail, archive messages and create events on the connected account. Chat sessions stay in this browser.
+Try “Find my recent emails about the design review” followed by “List my calendar events for tomorrow.” Speech recognition provides voice input in supported browsers. The assistant can send mail, archive messages and create events on the connected account. Enable AI data processing after reading the disclosure. Chat sessions are stored in your PostgreSQL workspace, and you can revoke consent or delete a conversation.
 
 ### Review activity and settings
 
@@ -32,7 +32,7 @@ The overview shows mail activity and category counts. Settings let you disconnec
 
 ### Explore plans
 
-Pricing presents Starter, Pro and Enterprise. The Pro flow opens Razorpay checkout. After successful verification for a signed-in user, the app changes the role used to display the plan. The database has no subscription renewal or expiry record.
+Pricing presents Starter, Pro and Enterprise. The Pro flow opens Razorpay checkout. After successful verification of an order owned by the signed-in user, the app changes the billing entitlement. Administrative permissions are separate. The database has no subscription renewal or expiry record.
 
 ## Architecture Overview
 
@@ -40,14 +40,15 @@ Next.js serves the pages and API. Dashboard queries call tRPC procedures. Corsai
 
 ## Database Design
 
-PostgreSQL stores identity, sessions and integration data. An inbox read can find a connected account and fetch cached messages by label. Disconnecting a plugin removes that account and its dependent records. See the [schema and table inventory](database-design.md).
+PostgreSQL stores identity, sessions, integration data, tasks, conversations, usage counters and administrative audit records. An inbox read can find a connected account and fetch cached messages by label. Disconnecting a plugin removes that account and its dependent records. See the [schema and table inventory](database-design.md).
 
 ## Security
 
 - Better Auth handles Google sign-in. Corsair requests separate consent to operate on mail and events.
-- Protected procedures use an identity to select a tenant. Demo mode has a shared identity.
-- Zod checks procedure inputs. The integration callback checks OAuth state.
-- Chat history persists in browser storage under a shared key. Keep this in mind on shared computers.
+- Protected procedures verify the authenticated identity and select its tenant. Demo mode uses sample data without server authorization.
+- Zod checks procedure inputs. The integration callback verifies OAuth state bound to the signing user and session.
+- Admin queries require the access role and return only profile metadata, connection indicators, session activity and feature counts. They cannot read private mail, calendar events, credentials, tasks or conversations.
+- New workspace data is stored in PostgreSQL. Legacy shared browser chat and task records are removed on startup. The privacy notice is available at `/privacy`.
 
 ## Running Locally
 
@@ -72,11 +73,23 @@ pnpm db:push
 pnpm dev
 ```
 
-Wait for PostgreSQL to accept connections before pushing the schema. Open [the local app](http://localhost:3000) and sign in. On a fresh local database, visit `/api/debug-set` once on the local server to initialize both plugins. Return to `/gmail` and connect each service. On later starts, run `docker compose up -d postgres` and `pnpm dev`.
+Wait for PostgreSQL to accept connections before pushing the schema. Open [the local app](http://localhost:3000) and sign in. Open `/gmail` and connect each service. Server-side configuration is initialized automatically during connection. On later starts, run `docker compose up -d postgres` and `pnpm dev`.
+
+## Read-only administration
+
+After the intended administrator signs in, assign the role manually using SQL in the same database as the application.
+
+```sql
+UPDATE "user" SET access_role = 'admin' WHERE email = 'admin@example.com';
+```
+
+Refresh the workspace, then select Admin console or open `/admin`. Set access_role to user to revoke it. An active user has at least one unexpired session. Usage counts represent successful feature requests over 30 days. A connected indicator means credentials are stored, without a live provider health check.
+
+Run `pnpm test:rbac` locally to verify access restrictions. Deploy only after applying the schema and encrypting legacy authentication tokens through `pnpm db:migrate` or the schema-push workflow.
 
 ## Known Issues
 
 - Storage and AI quota figures are fixed examples in `gmail.getSystemQuota`.
-- The setup route writes credentials without a session check. The connection route falls back to a test tenant when no session exists. Webhook dispatch uses a fixed development tenant.
-- Order creation accepts client-supplied amounts and currency. Verification assigns the admin role to represent Pro without checking a stored order against the user. Treat checkout as a demonstration.
+- Production push webhook delivery is disabled until provider verification and tenant subscription routing are configured. Regular mailbox and calendar polling continues.
+- Checkout uses a fixed Pro order and verifies ownership, but renewal and expiry are not implemented. Complete applicable Google OAuth verification and security assessment before a public launch.
 - The root architecture guide describes earlier authentication and AI libraries. Use the [current stack](tech-stack.md) for development.

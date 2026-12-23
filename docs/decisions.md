@@ -272,6 +272,8 @@ Backfilled from local history and code on 2026-12-21. The survey covered 116 com
 
 **Consequences.** The route can change integration settings without a session check.
 
+**Update, 2026-12-23.** Superseded by D-027.
+
 ---
 
 ## D-019: Allow a fallback tenant during connection
@@ -299,6 +301,8 @@ Backfilled from local history and code on 2026-12-21. The survey covered 116 com
 **Rejected.** Not recorded.
 
 **Consequences.** History is tied to the browser and uses a common storage key.
+
+**Update, 2026-12-23.** Superseded by D-027.
 
 ---
 
@@ -358,6 +362,8 @@ Backfilled from local history and code on 2026-12-21. The survey covered 116 com
 
 **Update, 2026-06-25.** (`4feb05c`) The billing router exposes the role-based plan.
 
+**Update, 2026-12-23.** Superseded by D-027.
+
 ---
 
 ## D-025: Resolve a shared demo identity
@@ -371,6 +377,8 @@ Backfilled from local history and code on 2026-12-21. The survey covered 116 com
 **Rejected.** Not recorded.
 
 **Consequences.** Demo requests can reach protected procedures with a shared identity.
+
+**Update, 2026-12-23.** Superseded by D-027.
 
 ---
 
@@ -387,3 +395,19 @@ Backfilled from local history and code on 2026-12-21. The survey covered 116 com
 **Consequences.** Successful verification only changes a role when a session user exists.
 
 **Update, 2026-12-21.** (`2b5590a`) Both handlers now await the cookie store before reading demo state.
+
+**Update, 2026-12-23.** Superseded by D-027.
+
+---
+
+## D-027: Separate administrative access from private workspace data
+
+**Date:** 2026-12-23 | **Status:** Implemented in working tree
+
+**Context.** The multi-user authorization requirements prohibit admin access to private Google records and credentials. Billing and demo fallbacks previously reused access-role concepts.
+
+**Decision.** Use a separate access_role column, server-verified session identity, owner-scoped records and Corsair tenants, and a metadata-only admin dashboard with audit logs. Store conversations and tasks in PostgreSQL.
+
+**Rejected.** A cross-tenant Google content viewer and attributing legacy shared browser history to an arbitrary account.
+
+**Consequences.** New users default to ordinary access. Administration requires a manual PostgreSQL grant. Paying for Pro cannot change the access role. Demo cannot reach user-owned data.

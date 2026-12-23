@@ -2,18 +2,17 @@ import { NextResponse } from "next/server";
 import Razorpay from "razorpay";
 import { env } from "@/env";
 import { auth } from "@/lib/auth";
+import { db } from "@/server/db";
+import { billingOrder } from "@/server/db/schema";
 
-import { cookies } from "next/headers";
+
 
 export async function POST(req: Request) {
   const session = await auth.api.getSession({ headers: req.headers });
-  const isDemoMode = (await cookies()).get("isDemoMode")?.value === "true";
-
-  if (!session?.user && !isDemoMode) {
+  if (!session?.user) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const { amount, currency } = await req.json();
 
   if (!env.RAZORPAY_KEY_ID || !env.RAZORPAY_KEY_SECRET) {
     return NextResponse.json({ error: "Payment gateway is not configured" }, { status: 503 });
@@ -26,11 +25,12 @@ export async function POST(req: Request) {
     });
 
     const order = await razorpay.orders.create({
-      amount: amount || 19900,
-      currency: currency || "INR",
+      amount: 19900,
+      currency: "INR",
       receipt: `receipt_${Date.now()}`,
     });
 
+    await db.insert(billingOrder).values({ id: order.id, userId: session.user.id });
     return NextResponse.json({
       order_id: order.id,
       amount: order.amount,

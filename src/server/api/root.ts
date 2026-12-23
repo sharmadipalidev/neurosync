@@ -1,3 +1,5 @@
+import { adminRouter } from "@/server/api/routers/admin";
+import { workspaceRouter } from "@/server/api/routers/workspace";
 import { postRouter } from "@/server/api/routers/post";
 import { gmailRouter } from "@/server/api/routers/gmail";
 import { calendarRouter } from "@/server/api/routers/calendar";
@@ -16,6 +18,8 @@ export const appRouter = createTRPCRouter({
   calendar: calendarRouter,
   assistant: assistantRouter,
   billing: billingRouter,
+  admin: adminRouter,
+  workspace: workspaceRouter,
 });
 
 // export type definition of API

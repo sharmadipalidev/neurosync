@@ -1,12 +1,12 @@
 # Database Design
 
-> Last updated: 2026-12-21. PostgreSQL via Drizzle. Text primary keys identify records, and foreign keys link each family of tables. See [versions](tech-stack.md#database).
+> Last updated: 2026-12-23. PostgreSQL via Drizzle. Text primary keys identify records, and foreign keys link each family of tables. See [versions](tech-stack.md#database).
 
 ---
 
 ## Collection Naming
 
-`drizzle.config.ts` points to `src/server/db/schema.ts`. These are the 8 SQL tables.
+`drizzle.config.ts` points to `src/server/db/schema.ts`. These are the SQL tables.
 
 | Drizzle export      | Table                |
 | ------------------- | -------------------- |
@@ -18,6 +18,11 @@
 | session             | session              |
 | account             | account              |
 | verification        | verification         |
+| workspaceTask | workspace_task |
+| assistantConversation | assistant_conversation |
+| appUsage | app_usage |
+| adminAudit | admin_audit |
+| billingOrder | billing_order |
 
 ## Entity Relationship Overview
 
@@ -25,6 +30,10 @@
 erDiagram
     user ||--o{ session : owns
     user ||--o{ account : links
+    user ||--o{ workspace_task : owns
+    user ||--o{ assistant_conversation : owns
+    user ||--o{ app_usage : records
+    user ||--o{ billing_order : owns
     verification {
         text id PK
     }
@@ -33,7 +42,7 @@ erDiagram
     corsair_accounts ||--o{ corsair_events : records
 ```
 
-The application passes the user ID as the tenant ID. SQL does not enforce that relationship.
+The application passes the authenticated user ID as the Corsair tenant ID. Unique indexes enforce one integration per name and one account per tenant/integration. The application verifies tenant ownership. Audit records retain actor IDs independently of user deletion.
 
 ---
 
@@ -58,7 +67,7 @@ Stores the plugin definition used when locating accounts or disconnecting a plug
 
 **Design decisions**
 
-Plugin names have no uniqueness constraint.
+Plugin names are unique.
 
 ---
 
@@ -143,7 +152,7 @@ Status is free text. The schema defines no status enum.
 
 ## 5. user
 
-Stores the identity used by Better Auth. Billing reads the role by user ID.
+Stores the identity used by Better Auth. Server authorization reads access_role by user ID.
 
 | Field          | Type      | Required | Default | Notes       |
 | -------------- | --------- | -------- | ------- | ----------- |
@@ -152,7 +161,9 @@ Stores the identity used by Better Auth. Billing reads the role by user ID.
 | email          | text      | Yes      | None    | Unique      |
 | email_verified | boolean   | Yes      | None    | -           |
 | image          | text      | No       | None    | -           |
-| role           | user_role | Yes      | user    | -           |
+| role           | user_role | Yes      | user    | Legacy billing entitlement |
+| access_role | user_role | Yes | user | Authorization role |
+| ai_consent_at | timestamp with time zone | No | None | User consent for AI processing |
 | created_at     | timestamp | Yes      | None    | -           |
 | updated_at     | timestamp | Yes      | None    | -           |
 
@@ -165,7 +176,7 @@ Stores the identity used by Better Auth. Billing reads the role by user ID.
 
 **Design decisions**
 
-The user_role enum allows user and admin. Billing maps admin to Pro.
+The user_role enum allows user and admin. The existing role column retains its legacy billing meaning. Only access_role grants administrator access, and it defaults to user. Set it manually through PostgreSQL.
 
 ---
 
@@ -199,7 +210,7 @@ The token is unique across users.
 
 ## 7. account
 
-Stores provider credentials for Better Auth. Corsair plugin connections have their own account rows.
+Stores provider credentials for Better Auth. Newly stored access and refresh tokens are encrypted by Better Auth; ID tokens are not retained on new account writes. The deployment migration command encrypts legacy authentication tokens. Corsair Google service credentials have separate encrypted account fields.
 
 | Field                    | Type      | Required | Default | Notes                         |
 | ------------------------ | --------- | -------- | ------- | ----------------------------- |
@@ -252,6 +263,64 @@ Holds verification values and expiry independently of the user table.
 
 The identifier can repeat. Expiry is mandatory.
 
+## 9. workspace_task
+
+| Field | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| user_id | text | Yes | None | Owner FK to user, cascade |
+| id | text | Yes | None | Task ID generated server-side |
+| title | text | Yes | None | User-entered task |
+| status | task_status | Yes | Upcoming | In progress, Completed, Upcoming |
+| created_at | timestamp with time zone | Yes | now() | Creation time |
+
+Composite primary key (user_id, id) ensures ownership-scoped operations.
+
+## 10. assistant_conversation
+
+| Field | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| user_id | text | Yes | None | Owner FK to user, cascade |
+| id | text | Yes | None | Conversation ID |
+| title | text | Yes | None | First prompt excerpt |
+| messages | jsonb | Yes | [] | User and assistant turns |
+| updated_at | timestamp with time zone | Yes | now() | Last completed prompt |
+
+Composite primary key (user_id, id). The server reads the owner's history and appends completed turns in an atomic owner-scoped update.
+
+## 11. app_usage
+
+| Field | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| user_id | text | Yes | None | Owner FK to user, cascade |
+| day | date | Yes | None | UTC date |
+| feature | text | Yes | None | Router category |
+| count | integer | Yes | 0 | Successful request count |
+
+Composite primary key (user_id, day, feature). A day index supports recent usage summaries. Input content and Google records are excluded.
+
+## 12. admin_audit
+
+| Field | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | text | Yes | None | Primary key |
+| actor_id | text | Yes | None | Authenticated account identifier |
+| action | text | Yes | None | Admin page or procedure |
+| allowed | boolean | Yes | None | Role decision |
+| created_at | timestamp with time zone | Yes | now() | Access time |
+
+Indexed by actor and time. Audit writes occur before authorized metadata is returned.
+
+## 13. billing_order
+
+| Field | Type | Required | Default | Notes |
+| --- | --- | --- | --- | --- |
+| id | text | Yes | None | Razorpay order ID |
+| user_id | text | Yes | None | Owner FK to user, cascade |
+| verified_at | timestamp with time zone | No | None | Verification time |
+| created_at | timestamp with time zone | Yes | now() | Order creation |
+
+Verification updates the legacy billing entitlement only for the authenticated order owner.
+
 ## Constraints and Migrations
 
 | Migration under `drizzle/`     | Change                                                                    |
@@ -259,6 +328,8 @@ The identifier can repeat. Expiry is mandatory.
 | 0000_lovely_the_liberteens.sql | Creates Corsair tables with no-action foreign keys.                       |
 | 0001_amusing_nico_minoru.sql   | Adds Better Auth tables, role enum, unique constraints and user cascades. |
 | 0002_parallel_rhodey.sql       | Replaces the entity and event account constraints with cascading deletes. |
+| 0003_rbac_multi_tenancy.sql | Adds access roles, AI consent, owned tasks and conversations, usage, and audit records. |
+| 0004_tenant_integrity.sql | Adds unique tenant mappings, session lookup index, and owned billing orders. |
 
 ## Cross-Cutting Concerns
 
@@ -272,7 +343,7 @@ Corsair timestamps default to insertion time. No trigger advances `updated_at`. 
 
 ### Cascading Deletions
 
-Deleting a user removes sessions and auth accounts. Deleting a Corsair account removes entities and events. An integration with referencing accounts cannot be deleted first. Foreign key updates use no action.
+Deleting a user removes sessions, auth accounts, owned tasks, conversations, usage, and billing orders. Deleting a Corsair account removes entities and events. An integration with referencing accounts cannot be deleted first. Foreign key updates use no action.
 
 ### Query Access Patterns Summary
 

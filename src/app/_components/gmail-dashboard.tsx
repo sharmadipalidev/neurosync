@@ -5,9 +5,9 @@ import { api } from "@/trpc/react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AssistantPanel } from "@/app/_components/assistant-panel";
 import { authClient, useSession, signOut } from "@/lib/auth-client";
-import { useTheme } from "next-themes";
+import { AccountActions } from "@/components/AccountActions";
 import Script from "next/script";
-import { Star, ShieldAlert, Trash2, Mail, Send, FileEdit, AlertTriangle, Calendar as CalendarIcon, Sparkles, Activity, Bot, Link2, Grip, Sun, Moon, Inbox, ArchiveRestore, Loader2, ChevronDown } from "lucide-react";
+import { Star, ShieldAlert, Trash2, Mail, Send, FileEdit, AlertTriangle, Calendar as CalendarIcon, Sparkles, Activity, Bot, Link2, Grip, Inbox, ArchiveRestore, Loader2, ChevronDown } from "lucide-react";
 import {
   Select,
   SelectContent,
@@ -111,19 +111,18 @@ export default function GmailDashboard() {
 
   useEffect(() => {
     if (typeof window !== "undefined") {
-      setIsDemo(localStorage.getItem("isDemoMode") === "true");
+      setIsDemo(!session && localStorage.getItem("isDemoMode") === "true");
     }
     setMounted(true);
-  }, []);
+  }, [session?.user.id]);
 
-  const user = isDemo ? { id: "demo-user-id", name: "maomao", email: "mukumaomao@gmail.com", image: null } : session?.user;
+  const user = isDemo && !session ? { id: "demo-user-id", name: "maomao", email: "mukumaomao@gmail.com", image: null } : session?.user;
   const fullName = user?.name || "User";
   const avatarInitials = fullName.charAt(0).toUpperCase();
   const avatarImage = user?.image;
   const [failedAvatarImage, setFailedAvatarImage] = useState<string | null>(null);
   const queryClient = useQueryClient();
 
-  const { theme, setTheme } = useTheme();
   const sidebarNavRef = useRef<HTMLElement>(null);
   const [sidebarScrollDirection, setSidebarScrollDirection] = useState<"down" | "up" | null>(null);
 
@@ -160,10 +159,13 @@ export default function GmailDashboard() {
   };
 
   const [activeTab, setActiveTab] = useState<Tab>("inbox");
+  useEffect(() => {
+    const view = new URLSearchParams(window.location.search).get("view");
+    if (view === "settings" || view === "billing") setActiveTab(view);
+  }, []);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [calendarDropdownOpen, setCalendarDropdownOpen] = useState(false);
-  const [isProfileMenuOpen, setIsProfileMenuOpen] = useState(false);
 
   const [isAgentic, setIsAgentic] = useState(false);
   const [inboxCategory, setInboxCategory] = useState<"primary" | "promotions" | "social" | "updates">("primary");
@@ -217,7 +219,7 @@ export default function GmailDashboard() {
     return "";
   }, [activeTab, inboxCategory]);
   const webhookQuery = api.gmail.webhookStatus.useQuery(undefined, {
-    enabled: mounted,
+    enabled: mounted && !!session && !isDemo,
   });
 
   const utils = api.useUtils();
@@ -792,7 +794,7 @@ export default function GmailDashboard() {
   });
 
   const userPlanQuery = api.billing.getUserPlan.useQuery(undefined, {
-    enabled: mounted && (!!session || isDemo),
+    enabled: mounted && !!session && !isDemo,
   });
 
   const handleUpgradeToPro = async () => {
@@ -912,7 +914,7 @@ export default function GmailDashboard() {
   );
 
   const systemQuotaQuery = api.gmail.getSystemQuota.useQuery(undefined, {
-    enabled: mounted,
+    enabled: mounted && !!session && !isDemo,
     refetchInterval: 60000,
   });
 
@@ -1022,7 +1024,7 @@ export default function GmailDashboard() {
 
   const selectedMessage = api.gmail.getMessage.useQuery(
     { id: selectedMessageId! },
-    { enabled: mounted && !!selectedMessageId, staleTime: 5 * 60 * 1000 },
+    { enabled: mounted && !!session && !isDemo && !!selectedMessageId, staleTime: 5 * 60 * 1000 },
   );
 
   const sendMutation = api.gmail.sendEmail.useMutation({
@@ -1130,11 +1132,10 @@ export default function GmailDashboard() {
   const secondaryTabs: { key: Tab; label: string; icon: React.ReactNode; badge?: string }[] = [
     { key: "calendar", label: "Calendar", icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2" ry="2"></rect><line x1="16" y1="2" x2="16" y2="6"></line><line x1="8" y1="2" x2="8" y2="6"></line><line x1="3" y1="10" x2="21" y2="10"></line></svg> },
     { key: "assistant", label: "AI Agent", icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"></path></svg> },
-    { key: "billing", label: "Billing", icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="1" y="4" width="22" height="16" rx="2" ry="2"></rect><line x1="1" y1="10" x2="23" y2="10"></line></svg> },
-    { key: "settings", label: "Settings", icon: <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg> },
   ];
 
   const handleLogout = () => {
+    queryClient.clear();
     if (typeof window !== "undefined") {
       localStorage.removeItem("isDemoMode");
       document.cookie = "isDemoMode=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
@@ -1163,8 +1164,6 @@ export default function GmailDashboard() {
               <h1 className="brand-title" style={{ fontSize: '16px', fontWeight: 600, color: 'var(--text-primary)' }}>neurosync</h1>
             </div>
           </div>
-
-
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', marginBottom: '16px' }}>
             <button
@@ -1274,7 +1273,7 @@ export default function GmailDashboard() {
           </button>
 
           <div className="sidebar-footer" style={{ marginTop: 'auto', paddingTop: '16px', display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={{ display: "flex", alignItems: "center", gap: "12px", padding: "8px 12px", background: "transparent", borderRadius: "var(--radius-lg)", border: "1px solid var(--border)", width: '100%' }}>
+            <div className="sidebar-account-card" data-account-menu-placement="responsive" style={{ display: "flex", alignItems: "center", gap: "10px", position: "relative", padding: "8px 12px", background: "transparent", borderRadius: "var(--radius-lg)", border: "1px solid var(--border)", width: '100%' }}>
               <div style={{ width: '32px', height: '32px', borderRadius: '50%', background: 'var(--text-primary)', color: 'var(--bg-deep)', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: 600, fontSize: '14px', flexShrink: 0 }}>
                 {avatarImage && failedAvatarImage !== avatarImage ? (
                   <img
@@ -1302,13 +1301,14 @@ export default function GmailDashboard() {
                   {user?.email}
                 </span>
               </div>
+              <AccountActions
+                isAdmin={userPlanQuery.data?.role === "admin"}
+                onSettings={() => { setActiveTab("settings"); setSelectedMessageId(null); }}
+                onBilling={() => { setActiveTab("billing"); setSelectedMessageId(null); }}
+                onLogout={handleLogout}
+              />
             </div>
-            <button onClick={handleLogout} style={{ width: '100%', padding: '8px 12px', background: 'transparent', color: 'var(--text-primary)', border: 'none', cursor: 'pointer', fontSize: '14px', fontWeight: 500, transition: 'all 0.2s', display: 'flex', justifyContent: 'flex-start', alignItems: 'center', gap: '12px' }} className="hover:bg-gray-50 dark:hover:bg-zinc-800/50 rounded-lg">
-              <span style={{ display: 'flex', alignItems: 'center', opacity: 0.8 }}>
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-              </span>
-              Logout
-            </button>
+
           </div>
         </aside>
 
@@ -1325,17 +1325,6 @@ export default function GmailDashboard() {
                 <div className="panel-header" style={{ marginBottom: '24px' }}>
                   <h2 className="panel-title">Welcome back {fullName?.split(' ')[0] || "Taylor"}</h2>
                   <div style={{ flex: 1 }} />
-                  <button
-                    className="btn-refresh"
-                    onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                    title="Toggle Theme"
-                  >
-                    {mounted && theme === 'dark' ? (
-                      <svg viewBox="0 0 24 24" fill="none" width="18" height="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5" /><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" /></svg>
-                    ) : (
-                      <svg viewBox="0 0 24 24" fill="none" width="18" height="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
-                    )}
-                  </button>
                 </div>
               </div>
               {/* Quick Stats Row */}
@@ -1414,7 +1403,7 @@ export default function GmailDashboard() {
                 {/* Activity Chart */}
                 <div className="bg-bg-elevated rounded-[1.25rem] p-6 shadow-sm border border-border flex flex-col relative">
 
-                  <EmailActivityChart />
+                  <EmailActivityChart isDemo={isDemo} enabled={!!session && hasGmail} />
                 </div>
 
                 {/* Daily Events */}
@@ -1642,7 +1631,7 @@ export default function GmailDashboard() {
                 </div>
 
                 {/* Right Column: Assignments -> Recent Urgent */}
-                <RecentTasks />
+                <RecentTasks isDemo={isDemo} />
 
               </div>
             </section>
@@ -1671,17 +1660,6 @@ export default function GmailDashboard() {
                       }}
                     />
                   </div>
-                  <button
-                    className="btn-refresh"
-                    onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                    title="Toggle Theme"
-                  >
-                    {mounted && theme === 'dark' ? (
-                      <svg viewBox="0 0 24 24" fill="none" width="18" height="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5" /><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" /></svg>
-                    ) : (
-                      <svg viewBox="0 0 24 24" fill="none" width="18" height="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
-                    )}
-                  </button>
                 </div>
 
                 {activeTab === "inbox" && (
@@ -1735,7 +1713,7 @@ export default function GmailDashboard() {
               {messagesQuery.isLoading && <div className="loading-state"><div className="spinner" /><span>Fetching messages…</span></div>}
               {messagesQuery.error && <div className="error-state">⚠️ {messagesQuery.error.message}</div>}
 
-              <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-120px)] -mt-2">
+              <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-132px)] mt-2 pt-1">
                 {/* Left Pane: Message List */}
                 <div className={`flex-grow ${selectedMessageId ? "hidden lg:block lg:w-1/2 border-r border-border pr-4 overflow-y-auto" : "w-full overflow-y-auto"}`}>
                   {messagesQuery.data?.pages && (
@@ -1865,7 +1843,7 @@ export default function GmailDashboard() {
                           {(() => {
                             const bodyData = getEmailBody(selectedMessage.data.payload);
                             if (bodyData.html) {
-                              return <iframe srcDoc={bodyData.html} style={{ width: '100%', minHeight: '500px', border: 'none', background: '#fff', borderRadius: '8px' }} sandbox="allow-popups allow-popups-to-escape-sandbox allow-same-origin" />;
+                              return <iframe srcDoc={bodyData.html} style={{ width: '100%', minHeight: '500px', border: 'none', background: '#fff', borderRadius: '8px' }} sandbox="allow-popups allow-popups-to-escape-sandbox" referrerPolicy="no-referrer" />;
                             } else if (bodyData.text) {
                               return <div style={{ whiteSpace: "pre-wrap" }}>{bodyData.text}</div>;
                             } else {
@@ -2017,17 +1995,6 @@ export default function GmailDashboard() {
                     />
                   </div>
 
-                  <button
-                    className="btn-refresh"
-                    onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                    title="Toggle Theme"
-                  >
-                    {mounted && theme === 'dark' ? (
-                      <svg viewBox="0 0 24 24" fill="none" width="18" height="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5" /><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" /></svg>
-                    ) : (
-                      <svg viewBox="0 0 24 24" fill="none" width="18" height="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
-                    )}
-                  </button>
 
                   <button className="btn-refresh" onClick={() => draftsQuery.refetch()} id="btn-refresh-drafts" title="Refresh Drafts">
                     <svg viewBox="0 0 24 24" fill="none" width="18" height="18">
@@ -2207,17 +2174,6 @@ export default function GmailDashboard() {
                     }}
                   />
                 </div>
-                <button
-                  className="btn-refresh"
-                  onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                  title="Toggle Theme"
-                >
-                  {mounted && theme === 'dark' ? (
-                    <svg viewBox="0 0 24 24" fill="none" width="18" height="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5" /><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" /></svg>
-                  ) : (
-                    <svg viewBox="0 0 24 24" fill="none" width="18" height="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
-                  )}
-                </button>
               </div>
 
               {calendarQuery.isLoading && <div className="loading-state"><div className="spinner" /><span>Fetching events…</span></div>}
@@ -2544,28 +2500,6 @@ export default function GmailDashboard() {
                   <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                       <div>
-                        <div style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>Dark Mode</div>
-                        <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Toggle the appearance of the app</div>
-                      </div>
-                      <button
-                        onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-                        style={{
-                          position: 'relative', width: '44px', height: '24px', borderRadius: '12px',
-                          background: theme === 'dark' ? 'var(--text-primary)' : '#e5e5e5', border: 'none', cursor: 'pointer', transition: 'all 0.2s'
-                        }}
-                      >
-                        <div style={{
-                          position: 'absolute', top: '2px', left: theme === 'dark' ? '22px' : '2px',
-                          width: '20px', height: '20px', borderRadius: '50%', background: 'var(--bg-deep)',
-                          transition: 'all 0.2s', boxShadow: '0 1px 3px rgba(0,0,0,0.1)'
-                        }} />
-                      </button>
-                    </div>
-
-                    <div style={{ height: '1px', background: 'var(--border)' }}></div>
-
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                      <div>
                         <div style={{ fontSize: '14px', fontWeight: 500, color: 'var(--text-primary)' }}>Email Notifications</div>
                         <div style={{ fontSize: '13px', color: 'var(--text-secondary)' }}>Receive daily summaries of your inbox</div>
                       </div>
@@ -2647,23 +2581,23 @@ export default function GmailDashboard() {
                       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
                         <h3 style={{ margin: 0, color: 'var(--text-primary)', fontSize: '16px', fontWeight: 600 }}>Plan Overview</h3>
                         <span style={{
-                          background: userPlanQuery.data?.role === 'admin' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(107, 114, 128, 0.1)',
-                          color: userPlanQuery.data?.role === 'admin' ? '#10b981' : 'var(--text-secondary)',
+                          background: userPlanQuery.data?.plan === 'Pro' ? 'rgba(16, 185, 129, 0.1)' : 'rgba(107, 114, 128, 0.1)',
+                          color: userPlanQuery.data?.plan === 'Pro' ? '#10b981' : 'var(--text-secondary)',
                           fontSize: '12px',
                           fontWeight: 600,
                           padding: '4px 10px',
                           borderRadius: '9999px',
-                          border: `1px solid ${userPlanQuery.data?.role === 'admin' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(107, 114, 128, 0.2)'}`,
+                          border: `1px solid ${userPlanQuery.data?.plan === 'Pro' ? 'rgba(16, 185, 129, 0.2)' : 'rgba(107, 114, 128, 0.2)'}`,
                           display: 'inline-flex',
                           alignItems: 'center',
                           gap: '6px'
                         }}>
-                          {userPlanQuery.data?.role === 'admin' && <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981', display: 'inline-block', boxShadow: '0 0 8px #10b981' }} />}
+                          {userPlanQuery.data?.plan === 'Pro' && <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: '#10b981', display: 'inline-block', boxShadow: '0 0 8px #10b981' }} />}
                           {userPlanQuery.data?.plan === 'Pro' ? 'Pro Plan Active' : 'Starter/Free Plan'}
                         </span>
                       </div>
                       <p style={{ color: 'var(--text-secondary)', marginBottom: '24px', fontSize: '13px', lineHeight: '1.5' }}>
-                        {userPlanQuery.data?.role === 'admin'
+                        {userPlanQuery.data?.plan === 'Pro'
                           ? 'Thank you for upgrading to Pro! You have full access to all AI features, priority support, and advanced options.'
                           : 'Explore basic AI workflows on our free Starter plan. Upgrade to unlock powerful integrations and unlimited capacity.'}
                       </p>
@@ -2688,25 +2622,25 @@ export default function GmailDashboard() {
                         <div style={{
                           background: 'var(--bg-card)',
                           borderRadius: '10px',
-                          border: userPlanQuery.data?.role === 'admin' ? '1px solid rgba(132, 204, 22, 0.3)' : '1px solid var(--border)',
+                          border: userPlanQuery.data?.plan === 'Pro' ? '1px solid rgba(132, 204, 22, 0.3)' : '1px solid var(--border)',
                           padding: '20px',
                           position: 'relative',
-                          boxShadow: userPlanQuery.data?.role === 'admin' ? 'var(--shadow-glow)' : 'none'
+                          boxShadow: userPlanQuery.data?.plan === 'Pro' ? 'var(--shadow-glow)' : 'none'
                         }}>
-                          {userPlanQuery.data?.role === 'admin' && (
+                          {userPlanQuery.data?.plan === 'Pro' && (
                             <div style={{ position: 'absolute', top: '12px', right: '12px', background: 'var(--accent)', color: 'var(--bg-deep)', fontSize: '10px', fontWeight: 700, padding: '2px 8px', borderRadius: '4px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                               Current Plan
                             </div>
                           )}
                           <h4 style={{ margin: '0 0 12px 0', fontSize: '14px', fontWeight: 600, color: 'var(--text-primary)' }}>Included in Pro</h4>
                           <ul style={{ listStyle: 'none', padding: 0, margin: 0, display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                            <li style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: userPlanQuery.data?.role === 'admin' ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                            <li style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: userPlanQuery.data?.plan === 'Pro' ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
                               <span style={{ color: '#10b981' }}>✓</span> Unlimited AI Queries
                             </li>
-                            <li style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: userPlanQuery.data?.role === 'admin' ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                            <li style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: userPlanQuery.data?.plan === 'Pro' ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
                               <span style={{ color: '#10b981' }}>✓</span> Advanced Workflows & Webhooks
                             </li>
-                            <li style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: userPlanQuery.data?.role === 'admin' ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
+                            <li style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '13px', color: userPlanQuery.data?.plan === 'Pro' ? 'var(--text-primary)' : 'var(--text-secondary)' }}>
                               <span style={{ color: '#10b981' }}>✓</span> Priority Support
                             </li>
                           </ul>
@@ -2715,7 +2649,7 @@ export default function GmailDashboard() {
                     </div>
 
                     {/* Payment Card / Upgrade Action */}
-                    {userPlanQuery.data?.role !== 'admin' && (
+                    {userPlanQuery.data?.plan !== 'Pro' && (
                       <div style={{
                         background: 'linear-gradient(135deg, var(--bg-elevated) 0%, rgba(132, 204, 22, 0.05) 100%)',
                         borderRadius: '12px',
@@ -2762,7 +2696,7 @@ export default function GmailDashboard() {
                       </div>
                     )}
 
-                    {userPlanQuery.data?.role === 'admin' && (
+                    {userPlanQuery.data?.plan === 'Pro' && (
                       <div style={{
                         background: 'var(--bg-elevated)',
                         borderRadius: '12px',

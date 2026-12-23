@@ -22,6 +22,20 @@
       "when": 1781893224950,
       "tag": "0002_parallel_rhodey",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798027317867,
+      "tag": "0003_rbac_multi_tenancy",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798027721756,
+      "tag": "0004_tenant_integrity",
+      "breakpoints": true
     }
   ]
 }

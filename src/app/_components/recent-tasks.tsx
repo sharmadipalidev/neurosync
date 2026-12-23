@@ -1,4 +1,7 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
+import { api } from "@/trpc/react";
+import { useSession } from "@/lib/auth-client";
+import { toast } from "sonner";
 import { Plus, CheckCircle2, Clock, FileText, Trash2, X } from "lucide-react";
 
 type TaskStatus = "In progress" | "Completed" | "Upcoming";
@@ -16,68 +19,57 @@ const DEFAULT_TASKS: Task[] = [
   { id: "3", title: "Q3 Review Data", time: "Tomorrow, 11:00 AM", status: "Upcoming" }
 ];
 
-export function RecentTasks() {
-  const [tasks, setTasks] = useState<Task[]>([]);
-  const [isClient, setIsClient] = useState(false);
+export function RecentTasks({ isDemo = false }: { isDemo?: boolean }) {
+  const { data: session } = useSession();
+  const utils = api.useUtils();
+  const [demoTasks, setDemoTasks] = useState(DEFAULT_TASKS);
   const [showAddForm, setShowAddForm] = useState(false);
   const [newTaskTitle, setNewTaskTitle] = useState("");
-
-  useEffect(() => {
-    setIsClient(true);
-    const saved = localStorage.getItem("neurosync_recent_tasks");
-    if (saved) {
-      try {
-        setTasks(JSON.parse(saved));
-      } catch (e) {
-        setTasks(DEFAULT_TASKS);
-      }
-    } else {
-      setTasks(DEFAULT_TASKS);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (isClient) {
-      localStorage.setItem("neurosync_recent_tasks", JSON.stringify(tasks));
-    }
-  }, [tasks, isClient]);
+  const query = api.workspace.tasks.useQuery(undefined, { enabled: !!session && !isDemo });
+  const tasks = isDemo ? demoTasks : (query.data ?? []).map(task => ({
+    ...task, time: task.createdAt.toLocaleString(),
+  }));
+  const actions = {
+    onSuccess: () => utils.workspace.tasks.invalidate(),
+    onError: (error: { message: string }) => toast.error(error.message),
+  };
+  const createTask = api.workspace.createTask.useMutation(actions);
+  const updateTask = api.workspace.updateTask.useMutation(actions);
+  const deleteTask = api.workspace.deleteTask.useMutation(actions);
+  const busy = createTask.isPending || updateTask.isPending || deleteTask.isPending;
+  const canChange = isDemo || (!!session && query.isSuccess && !busy);
 
   const toggleStatus = (id: string) => {
-    setTasks(prev => prev.map(t => {
-      if (t.id === id) {
-        const nextStatus: Record<TaskStatus, TaskStatus> = {
-          "In progress": "Completed",
-          "Completed": "Upcoming",
-          "Upcoming": "In progress"
-        };
-        return { ...t, status: nextStatus[t.status] };
-      }
-      return t;
-    }));
+    if (!canChange) return;
+    const task = tasks.find(item => item.id === id);
+    if (!task) return;
+    const nextStatus: Record<TaskStatus, TaskStatus> = {
+      "In progress": "Completed", "Completed": "Upcoming", "Upcoming": "In progress",
+    };
+    const status = nextStatus[task.status];
+    if (isDemo) setDemoTasks(previous => previous.map(item => item.id === id ? { ...item, status } : item));
+    else updateTask.mutate({ id, status });
   };
 
   const removeTask = (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    setTasks(prev => prev.filter(t => t.id !== id));
+    if (!canChange) return;
+    if (isDemo) setDemoTasks(previous => previous.filter(item => item.id !== id));
+    else deleteTask.mutate({ id });
   };
 
   const addTask = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTaskTitle.trim()) return;
-    
-    const newTask: Task = {
-      id: Date.now().toString(),
-      title: newTaskTitle,
-      time: "Just now",
-      status: "Upcoming"
-    };
-    
-    setTasks([newTask, ...tasks]);
+    if (!canChange || !newTaskTitle.trim()) return;
+    const title = newTaskTitle.trim();
+    if (isDemo) setDemoTasks(previous => [{ id: crypto.randomUUID(), title, time: "Just now", status: "Upcoming" }, ...previous]);
+    else createTask.mutate({ title });
     setNewTaskTitle("");
     setShowAddForm(false);
   };
 
-  if (!isClient) return null;
+  if (!isDemo && query.isPending) return <p className="text-sm text-text-secondary">Loading tasks…</p>;
+  if (!isDemo && query.error) return <p role="alert" className="text-sm text-text-secondary">{query.error.message}</p>;
 
   return (
     <div className="col-span-1 flex flex-col h-full">

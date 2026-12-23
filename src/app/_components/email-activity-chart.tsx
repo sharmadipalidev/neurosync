@@ -2,17 +2,11 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { api } from "@/trpc/react";
 import { Loader2 } from "lucide-react";
 
-export function EmailActivityChart() {
+export function EmailActivityChart({ isDemo, enabled }: { isDemo: boolean; enabled: boolean }) {
   const [data, setData] = useState<any[]>([]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
-  const [isDemo, setIsDemo] = useState(false);
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      setIsDemo(localStorage.getItem("isDemoMode") === "true");
-    }
-  }, []);
 
   const mockActivityData = useMemo(() => {
     const today = new Date();
@@ -33,7 +27,7 @@ export function EmailActivityChart() {
   }, []);
 
   const activityQueryReal = api.gmail.getEmailActivity.useQuery(undefined, {
-    enabled: mounted && !isDemo,
+    enabled: mounted && enabled && !isDemo,
     staleTime: 5 * 60 * 1000,
   });
 

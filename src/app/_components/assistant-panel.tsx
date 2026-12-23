@@ -2,8 +2,7 @@
 
 import { useMemo, useState, useEffect, useRef } from "react";
 import { api } from "@/trpc/react";
-import { Mic, Send, Bot, Sparkles, X, Edit2, ArrowRight, History, PlusSquare, Plus, ChevronDown } from "lucide-react";
-import { useTheme } from "next-themes";
+import { Mic, Send, Bot, Sparkles, X, Edit2, ArrowRight, History, PlusSquare, Plus, ChevronDown, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useSession } from "@/lib/auth-client";
 
@@ -30,52 +29,31 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
   const [messages, setMessages] = useState<{ role: 'user' | 'assistant', content: string }[]>([]);
   const [isListening, setIsListening] = useState(false);
   const [isHistoryOpen, setIsHistoryOpen] = useState(false);
-  const [sessions, setSessions] = useState<ChatSession[]>([]);
+
   const [currentSessionId, setCurrentSessionId] = useState<string | null>(null);
   const recognitionRef = useRef<any>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
 
-  // Load history from localStorage on mount
-  useEffect(() => {
-    const saved = localStorage.getItem("neurosync_chat_sessions");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        setSessions(parsed);
-      } catch (e) {
-        console.error("Failed to parse chat sessions", e);
-      }
-    }
-  }, []);
-
-  // Save history to localStorage whenever messages change
-  useEffect(() => {
-    if (messages.length === 0) return;
-
-    setSessions(prev => {
-      const isNewSession = !currentSessionId;
-      const sessionId = currentSessionId || Date.now().toString();
-      let newSessions;
-
-      if (isNewSession) {
-        setCurrentSessionId(sessionId);
-        const firstMsg = messages[0];
-        if (!firstMsg) return prev;
-        const title = firstMsg.content.substring(0, 40) + (firstMsg.content.length > 40 ? "..." : "");
-        newSessions = [{ id: sessionId, title, messages, updatedAt: Date.now() }, ...prev];
-      } else {
-        newSessions = prev.map(s =>
-          s.id === sessionId ? { ...s, messages, updatedAt: Date.now() } : s
-        );
-      }
-
-      localStorage.setItem("neurosync_chat_sessions", JSON.stringify(newSessions));
-      return newSessions;
-    });
-  }, [messages, currentSessionId]);
+  const utils = api.useUtils();
+  const conversations = api.workspace.conversations.useQuery(undefined, { enabled: !!session && !isDemo });
+  const consent = api.workspace.aiConsent.useQuery(undefined, { enabled: !!session && !isDemo });
+  const changeConsent = api.workspace.setAiConsent.useMutation({
+    onSuccess: data => utils.workspace.aiConsent.setData(undefined, data),
+    onError: error => toast.error(error.message),
+  });
+  const sessions = useMemo<ChatSession[]>(() => (conversations.data ?? []).map(chat => ({
+    ...chat, updatedAt: chat.updatedAt.getTime(),
+  })), [conversations.data]);
+  const canUseAssistant = !!session && !isDemo && !!consent.data?.consentAt && conversations.isSuccess;
+  const deleteConversation = api.workspace.deleteConversation.useMutation({
+    onSuccess: (_, input) => {
+      utils.workspace.conversations.setData(undefined, previous => previous?.filter(chat => chat.id !== input.id));
+      setMessages([]);
+      setCurrentSessionId(null);
+      toast.success("Conversation deleted");
+    },
+    onError: error => toast.error(error.message),
+  });
 
   const groupedSessions = useMemo(() => {
     const now = Date.now();
@@ -96,11 +74,13 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
   }, [sessions]);
 
   const runPrompt = api.assistant.runPrompt.useMutation({
-    onSuccess: (data) => {
-      setMessages(prev => [...prev, { role: "assistant", content: data.output }]);
+    onSuccess: data => {
+      utils.workspace.conversations.setData(undefined, previous => [data, ...(previous ?? []).filter(chat => chat.id !== data.id)]);
+      setMessages(data.messages);
     },
-    onError: (error) => {
-      setMessages(prev => [...prev, { role: "assistant", content: "Error: " + error.message }]);
+    onError: error => {
+      setMessages(sessions.find(chat => chat.id === currentSessionId)?.messages ?? []);
+      toast.error(error.message);
     },
   });
 
@@ -183,9 +163,11 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
         className="relative max-w-3xl mx-auto"
         onSubmit={(e) => {
           e.preventDefault();
-          if (canSubmit && !runPrompt.isPending && !isDemo) {
+          if (canSubmit && !runPrompt.isPending && canUseAssistant) {
+            const conversationId = currentSessionId ?? crypto.randomUUID();
+            setCurrentSessionId(conversationId);
             setMessages(prev => [...prev, { role: "user", content: prompt }]);
-            runPrompt.mutate({ prompt, history: messages });
+            runPrompt.mutate({ prompt, conversationId });
             setPrompt("");
           }
         }}
@@ -197,7 +179,7 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
             onChange={(e) => setPrompt(e.target.value.slice(0, 500))}
             placeholder={isDemo ? "AI Assistant is disabled in Demo Login" : (isListening ? "Listening..." : "Type a command or ask a question...")}
             className="w-full bg-transparent px-4 py-2 text-sm text-[#1a1a1a] dark:text-white placeholder:text-[#5e5e5e] focus:outline-none"
-            disabled={runPrompt.isPending || isDemo}
+            disabled={runPrompt.isPending || !canUseAssistant}
             autoFocus={!isDemo}
           />
 
@@ -205,14 +187,14 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
             <button
               type="button"
               onClick={toggleListening}
-              disabled={isDemo}
+              disabled={!canUseAssistant}
               className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${isListening ? 'bg-black/10 dark:bg-white/20 text-[#1a1a1a] dark:text-white animate-pulse' : 'text-[#8e8e8e] hover:text-[#1a1a1a] dark:hover:text-white'} disabled:opacity-50 disabled:cursor-not-allowed`}
             >
               <Mic className="w-4 h-4" />
             </button>
             <button
               type="submit"
-              disabled={!canSubmit || runPrompt.isPending || isDemo}
+              disabled={!canSubmit || runPrompt.isPending || !canUseAssistant}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1a1a1a] dark:bg-white text-white dark:text-[#1a1a1a] transition-all hover:bg-black dark:hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {runPrompt.isPending ? (
@@ -237,6 +219,7 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
 
           <div className="flex items-center gap-2">
             <button
+              disabled={runPrompt.isPending || deleteConversation.isPending}
               onClick={() => setIsHistoryOpen(true)}
               className="flex items-center justify-center w-[38px] h-[38px] rounded-lg border border-black/10 dark:border-white/10 bg-transparent text-[#8e8e8e] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#1a1a1a] dark:hover:text-white transition-colors"
               title="Chat History"
@@ -250,26 +233,25 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
                 setIsHistoryOpen(false);
               }}
               className="flex items-center justify-center w-[38px] h-[38px] rounded-lg border border-black/10 dark:border-white/10 bg-transparent text-[#8e8e8e] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#1a1a1a] dark:hover:text-white transition-colors"
+              disabled={runPrompt.isPending || deleteConversation.isPending}
               title="New Chat"
             >
               <PlusSquare className="w-[18px] h-[18px]" />
             </button>
-            <button
-              onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-              className="flex items-center justify-center w-[38px] h-[38px] rounded-lg border border-black/10 dark:border-white/10 bg-transparent text-[#8e8e8e] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#1a1a1a] dark:hover:text-white transition-colors"
-              title="Toggle Theme"
-            >
-              {mounted && theme === 'dark' ? (
-                <svg viewBox="0 0 24 24" fill="none" width="18" height="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5" /><path d="M12 1v2M12 21v2M4.22 4.22l1.42 1.42M18.36 18.36l1.42 1.42M1 12h2M21 12h2M4.22 19.78l1.42-1.42M18.36 5.64l1.42-1.42" /></svg>
-              ) : (
-                <svg viewBox="0 0 24 24" fill="none" width="18" height="18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" /></svg>
-              )}
-            </button>
+            {currentSessionId && sessions.some(chat => chat.id === currentSessionId) && (
+              <button disabled={runPrompt.isPending || deleteConversation.isPending} title="Delete current conversation" aria-label="Delete current conversation" className="flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-border text-text-secondary" onClick={() => deleteConversation.mutate({ id: currentSessionId })}><Trash2 size={18} /></button>
+            )}
           </div>
         </div>
         <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: isDemo ? '16px' : '24px' }}>
           Ask neurosync to summarize threads, schedule meetings, draft replies, or organize your inbox securely.
         </p>
+        {!isDemo && session && (
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-bg-elevated p-3 text-sm text-text-secondary">
+            <p className="flex-1 min-w-48">{consent.data?.consentAt ? "AI data processing is enabled." : "The AI assistant sends your prompts and relevant Gmail or Calendar data to OpenAI to fulfill your requests. Enable only if you consent to this processing."} <a className="underline" href="/privacy">Privacy policy</a></p>
+            <button disabled={consent.isPending || changeConsent.isPending || runPrompt.isPending} className="rounded-lg border border-border px-3 py-2 font-medium text-text-primary disabled:opacity-50" onClick={() => changeConsent.mutate({ accepted: !consent.data?.consentAt })}>{consent.data?.consentAt ? "Revoke consent" : "Enable AI"}</button>
+          </div>
+        )}
         {isDemo && (
           <div className="mb-6 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-200 text-sm flex items-center gap-3 shadow-sm">
             <span className="text-lg">⚠️</span> 
@@ -356,6 +338,7 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
                     {groupedSessions.today.map(s => (
                       <button
                         key={s.id}
+                        disabled={runPrompt.isPending || deleteConversation.isPending}
                         onClick={() => {
                           setMessages(s.messages);
                           setCurrentSessionId(s.id);
@@ -377,6 +360,7 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
                     {groupedSessions.yesterday.map(s => (
                       <button
                         key={s.id}
+                        disabled={runPrompt.isPending || deleteConversation.isPending}
                         onClick={() => {
                           setMessages(s.messages);
                           setCurrentSessionId(s.id);
@@ -398,6 +382,7 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
                     {groupedSessions.previous.map(s => (
                       <button
                         key={s.id}
+                        disabled={runPrompt.isPending || deleteConversation.isPending}
                         onClick={() => {
                           setMessages(s.messages);
                           setCurrentSessionId(s.id);

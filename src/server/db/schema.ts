@@ -1,4 +1,4 @@
-import { pgTable, pgEnum, text, jsonb, timestamp, boolean } from "drizzle-orm/pg-core";
+import { pgTable, pgEnum, text, jsonb, timestamp, boolean, integer, date, primaryKey, index, uniqueIndex } from "drizzle-orm/pg-core";
 
 export const userRoleEnum = pgEnum("user_role", ["user", "admin"]);
 
@@ -13,7 +13,7 @@ export const corsairIntegrations = pgTable("corsair_integrations", {
   name: text("name").notNull(),
   config: jsonb("config").notNull().default({}),
   dek: text("dek"),
-});
+}, table => [uniqueIndex("corsair_integrations_name_uidx").on(table.name)]);
 
 export const corsairAccounts = pgTable("corsair_accounts", {
   id: text("id").primaryKey(),
@@ -29,7 +29,7 @@ export const corsairAccounts = pgTable("corsair_accounts", {
     .references(() => corsairIntegrations.id),
   config: jsonb("config").notNull().default({}),
   dek: text("dek"),
-});
+}, table => [uniqueIndex("corsair_accounts_tenant_integration_uidx").on(table.tenantId, table.integrationId)]);
 
 export const corsairEntities = pgTable("corsair_entities", {
   id: text("id").primaryKey(),
@@ -71,7 +71,10 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull(),
   image: text("image"),
-  role: userRoleEnum("role").notNull().default("user"),
+  // Legacy billing entitlement used by existing Pro accounts.
+  billingRole: userRoleEnum("role").notNull().default("user"),
+  role: userRoleEnum("access_role").notNull().default("user"),
+  aiConsentAt: timestamp("ai_consent_at", { withTimezone: true }),
   createdAt: timestamp("created_at").notNull(),
   updatedAt: timestamp("updated_at").notNull(),
 });
@@ -87,7 +90,7 @@ export const session = pgTable("session", {
   userId: text("user_id")
     .notNull()
     .references(() => user.id, { onDelete: "cascade" }),
-});
+}, table => [index("session_user_expiry_idx").on(table.userId, table.expiresAt)]);
 
 export const account = pgTable("account", {
   id: text("id").primaryKey(),
@@ -114,4 +117,44 @@ export const verification = pgTable("verification", {
   expiresAt: timestamp("expires_at").notNull(),
   createdAt: timestamp("created_at"),
   updatedAt: timestamp("updated_at"),
+});
+
+export const taskStatusEnum = pgEnum("task_status", ["In progress", "Completed", "Upcoming"]);
+
+export const workspaceTask = pgTable("workspace_task", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  id: text("id").notNull(),
+  title: text("title").notNull(),
+  status: taskStatusEnum("status").notNull().default("Upcoming"),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [primaryKey({ columns: [table.userId, table.id] })]);
+
+export const assistantConversation = pgTable("assistant_conversation", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  id: text("id").notNull(),
+  title: text("title").notNull(),
+  messages: jsonb("messages").$type<{ role: "user" | "assistant"; content: string }[]>().notNull().default([]),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [primaryKey({ columns: [table.userId, table.id] })]);
+
+export const appUsage = pgTable("app_usage", {
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  day: date("day").notNull(),
+  feature: text("feature").notNull(),
+  count: integer("count").notNull().default(0),
+}, table => [primaryKey({ columns: [table.userId, table.day, table.feature] }), index("app_usage_day_idx").on(table.day)]);
+
+export const adminAudit = pgTable("admin_audit", {
+  id: text("id").primaryKey(),
+  actorId: text("actor_id").notNull(),
+  action: text("action").notNull(),
+  allowed: boolean("allowed").notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+}, table => [index("admin_audit_actor_idx").on(table.actorId, table.createdAt)]);
+
+export const billingOrder = pgTable("billing_order", {
+  id: text("id").primaryKey(),
+  userId: text("user_id").notNull().references(() => user.id, { onDelete: "cascade" }),
+  verifiedAt: timestamp("verified_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });

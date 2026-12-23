@@ -1,0 +1,75 @@
+/* ── CSS Variables ─────────────────────────── */
+:root {
+  /* Light theme (matches second image UI) */
+  --bg-deep: #ffffff;
+  --bg-surface: #f4f5f7;
+  --bg-card: #ffffff;
+  --bg-card-hover: #fafafa;
+  --bg-elevated: #ffffff;
+  --bg-base: #ffffff;
+
+  --border: rgba(0, 0, 0, 0.06);
+  --border-focus: rgba(0, 0, 0, 0.15);
+  --border-subtle: rgba(0, 0, 0, 0.03);
+
+  --text-primary: #111827;
+  --text-secondary: #4b5563;
+  --text-muted: #9ca3af;
+
+  --accent: #111827;
+  --accent-hover: #000000;
+  --accent-glow: rgba(0, 0, 0, 0.05);
+  --accent-soft: #ffffff;
+
+  --green: #10b981;
+  --green-soft: rgba(16, 185, 129, 0.1);
+  --red: #ef4444;
+  --red-soft: rgba(239, 68, 68, 0.1);
+  --amber: #f59e0b;
+  --amber-soft: rgba(245, 158, 11, 0.1);
+  --cyan: #06b6d4;
+
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-pill: 9999px;
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.05);
+  --shadow-md: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+  --shadow-lg: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+  --shadow-glow: 0 0 10px var(--accent-glow);
+  --shadow-nav: 0 1px 3px rgba(0, 0, 0, 0.1);
+
+  --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-normal: 250ms cubic-bezier(0.4, 0, 0.2, 1);
+  --transition-smooth: 350ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark {
+  --bg-deep: #0a0a0a;
+  --bg-surface: #111111;
+  --bg-card: #171717;
+  --bg-card-hover: #1e1e1e;
+  --bg-elevated: #222222;
+  --bg-base: #0a0a0a;
+
+  --border: rgba(255, 255, 255, 0.06);
+  --border-focus: rgba(163, 230, 53, 0.5);
+  --border-subtle: rgba(255, 255, 255, 0.03);
+
+  --text-primary: #f0f0f0;
+  --text-secondary: #888888;
+  --text-muted: #555555;
+
+  --accent: #84cc16;
+  --accent-hover: #a3e635;
+  --accent-glow: rgba(255, 255, 255, 0.15);
+  --accent-soft: rgba(255, 255, 255, 0.1);
+
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+  --shadow-lg: 0 8px 30px rgba(0, 0, 0, 0.5);
+  --shadow-glow: 0 0 20px var(--accent-glow);
+  --shadow-nav: inset 0 0 0 1px rgba(255, 255, 255, 0.15);
+}
