@@ -93,7 +93,10 @@ export function EmailActivityChart({ isDemo, enabled }: { isDemo: boolean; enabl
         ) : (
           <div 
             ref={scrollRef}
-            className="flex items-end gap-6 px-4 pt-12 pb-6 overflow-x-auto scrollbar-thin relative z-10 w-full group/chart"
+            className="email-activity-scroll flex items-end gap-6 px-4 pt-12 pb-6 overflow-x-auto relative z-10 w-full group/chart"
+            tabIndex={0}
+            role="region"
+            aria-label="Email activity by day, scroll horizontally"
           >
             {data.map((day, i) => {
               const isSelected = selectedIndex === i;

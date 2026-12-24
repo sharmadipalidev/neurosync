@@ -20,7 +20,7 @@
   border-right: 1px solid var(--border);
   display: flex;
   flex-direction: column;
-  padding: 24px 20px;
+  padding: 16px 20px 24px;
   gap: 20px;
   flex-shrink: 0;
   overflow: hidden;
@@ -30,7 +30,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 6px 8px;
+  padding: 2px 6px;
 }
 
 .brand-icon {
@@ -92,6 +92,28 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* ── Email activity chart ──────────────────── */
+.email-activity-scroll {
+  scrollbar-width: thin !important;
+  scrollbar-color: #7b8bc6 var(--border);
+  -ms-overflow-style: auto !important;
+}
+
+.email-activity-scroll::-webkit-scrollbar {
+  display: block !important;
+  height: 8px;
+}
+
+.email-activity-scroll::-webkit-scrollbar-track {
+  background: var(--border);
+  border-radius: 999px;
+}
+
+.email-activity-scroll::-webkit-scrollbar-thumb {
+  background: #7b8bc6;
+  border-radius: 999px;
 }
 
 /* ── Navigation ────────────────────────────── */

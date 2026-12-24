@@ -12,7 +12,7 @@ export const assistantRouter = createTRPCRouter({
   })).mutation(async ({ ctx, input }) => {
     const [identity] = await ctx.db.select({ consentAt: user.aiConsentAt })
       .from(user).where(eq(user.id, ctx.userId));
-    if (!identity?.consentAt) throw new TRPCError({ code: "FORBIDDEN", message: "Enable AI data processing in the assistant first." });
+    if (!identity?.consentAt) throw new TRPCError({ code: "FORBIDDEN", message: "Enable the AI assistant in Settings first." });
 
     await ctx.db.insert(assistantConversation).values({
       userId: ctx.userId, id: input.conversationId, title: input.prompt.slice(0, 40),

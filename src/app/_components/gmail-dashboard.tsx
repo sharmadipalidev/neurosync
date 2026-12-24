@@ -104,6 +104,21 @@ function getAvatarColor(str: string) {
 type Tab = "inbox" | "labels" | "drafts" | "compose" | "webhook" | "calendar" | "assistant" | "starred" | "sent" | "spam" | "trash" | "overview" | "integrations" | "billing" | "settings" | "important" | "schedule" | "manage_subscription" | "ai_agent";
 
 // ─── Main Component ──────────────────────────────────────
+function GmailError({ message }: { message: string }) {
+  if (!message.includes("invalid_grant")) {
+    return <div className="error-state">⚠️ {message}</div>;
+  }
+
+  return (
+    <div className="error-state">
+      Gmail access expired or was revoked.
+      <a className="ml-2 font-semibold underline" href="/api/connect?plugin=gmail">
+        Reconnect Gmail
+      </a>
+    </div>
+  );
+}
+
 export default function GmailDashboard() {
   const { data: session } = useSession();
   const [isDemo, setIsDemo] = useState(false);
@@ -223,6 +238,14 @@ export default function GmailDashboard() {
   });
 
   const utils = api.useUtils();
+  const aiConsent = api.workspace.aiConsent.useQuery(undefined, { enabled: mounted && !!session && !isDemo && activeTab === "settings" });
+  const changeAiConsent = api.workspace.setAiConsent.useMutation({
+    onSuccess: data => {
+      utils.workspace.aiConsent.setData(undefined, data);
+      toast.success(data.consentAt ? "AI assistant enabled" : "AI assistant disabled");
+    },
+    onError: error => toast.error(error.message),
+  });
 
   const hasGmail = webhookQuery.data?.plugins?.includes("gmail") ?? false;
   const hasCalendar = webhookQuery.data?.plugins?.includes("googlecalendar") ?? false;
@@ -798,21 +821,23 @@ export default function GmailDashboard() {
   });
 
   const handleUpgradeToPro = async () => {
+    if (!userPlanQuery.data?.checkoutAvailable) return;
     try {
+      if (!(window as any).Razorpay) throw new Error("Payment checkout is still loading. Please try again.");
       const res = await fetch("/api/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ amount: 19900, currency: "INR" }),
       });
 
-      const orderData = (await res.json()) as { amount: number; currency: string; order_id: string; error?: string };
+      const orderData = (await res.json()) as { key_id: string; amount: number; currency: string; order_id: string; error?: string };
 
       if (!res.ok) {
         throw new Error(orderData.error || "Failed to create order");
       }
 
       const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "",
+        key: orderData.key_id,
         amount: orderData.amount,
         currency: orderData.currency,
         name: "Neurosync Pro",
@@ -1156,7 +1181,7 @@ export default function GmailDashboard() {
       <div className="gmail-dashboard">
         {/* ── Sidebar ───────────────────────────────── */}
         <aside className="sidebar">
-          <div className="sidebar-brand" style={{ display: 'flex', alignItems: 'center', gap: '12px', padding: '6px 8px' }}>
+          <div className="sidebar-brand">
             <div className="brand-icon" style={{ width: '24px', height: '24px', borderRadius: '8px', overflow: 'hidden', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', background: 'transparent', boxShadow: 'none' }}>
               <img src="/logo.svg" alt="neurosync logo" style={{ width: '100%', height: '100%', objectFit: 'contain' }} className="dark:invert" />
             </div>
@@ -1172,13 +1197,13 @@ export default function GmailDashboard() {
                 background: '#ffffff',
                 color: '#1a1a1a',
                 borderRadius: '12px',
-                padding: '12px',
+                padding: '8px 12px',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
                 gap: '8px',
                 fontWeight: 600,
-                fontSize: '15px',
+                fontSize: '14px',
                 cursor: 'pointer',
                 border: '1px solid var(--border)',
                 boxShadow: 'var(--shadow-sm)'
@@ -1297,9 +1322,6 @@ export default function GmailDashboard() {
                     </span>
                   )}
                 </div>
-                <span style={{ fontSize: '11px', color: 'var(--text-secondary)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {user?.email}
-                </span>
               </div>
               <AccountActions
                 isAdmin={userPlanQuery.data?.role === "admin"}
@@ -1711,7 +1733,7 @@ export default function GmailDashboard() {
               </div>
 
               {messagesQuery.isLoading && <div className="loading-state"><div className="spinner" /><span>Fetching messages…</span></div>}
-              {messagesQuery.error && <div className="error-state">⚠️ {messagesQuery.error.message}</div>}
+              {messagesQuery.error && <GmailError message={messagesQuery.error.message} />}
 
               <div className="flex flex-col lg:flex-row gap-6 h-[calc(100vh-132px)] mt-2 pt-1">
                 {/* Left Pane: Message List */}
@@ -1932,7 +1954,7 @@ export default function GmailDashboard() {
               </div>
 
               {labelsQuery.isLoading && <div className="loading-state"><div className="spinner" /><span>Loading labels…</span></div>}
-              {labelsQuery.error && <div className="error-state">⚠️ {labelsQuery.error.message}</div>}
+              {labelsQuery.error && <GmailError message={labelsQuery.error.message} />}
 
               {labelsQuery.data?.labels && (
                 <div className="labels-grid">
@@ -2008,7 +2030,7 @@ export default function GmailDashboard() {
               </div>
 
               {draftsQuery.isLoading && <div className="loading-state"><div className="spinner" /><span>Loading drafts…</span></div>}
-              {draftsQuery.error && <div className="error-state">⚠️ {draftsQuery.error.message}</div>}
+              {draftsQuery.error && <GmailError message={draftsQuery.error.message} />}
 
               {draftsQuery.data?.drafts && draftsQuery.data.drafts.length > 0 ? (
                 <ul className="message-list">
@@ -2397,7 +2419,7 @@ export default function GmailDashboard() {
           {/* ── AI Assistant ───────────────────────────── */}
           {activeTab === "assistant" && (
             <section className="panel" id="panel-assistant" style={{ padding: 0, overflow: 'hidden', margin: '-28px -32px', height: '100vh', display: 'flex', flexDirection: 'column' }}>
-              <AssistantPanel userInitial={avatarInitials} isDemo={isDemo} />
+              <AssistantPanel userInitial={avatarInitials} isDemo={isDemo} onOpenSettings={() => setActiveTab("settings")} />
             </section>
           )}
 
@@ -2523,6 +2545,19 @@ export default function GmailDashboard() {
                 <div style={{ background: 'var(--bg-elevated)', borderRadius: '12px', border: '1px solid var(--border)', padding: '24px' }}>
                   <h3 style={{ marginBottom: '8px', color: 'var(--text-primary)', fontSize: '16px', fontWeight: 600 }}>AI Assistant</h3>
                   <p style={{ color: 'var(--text-secondary)', marginBottom: '24px', fontSize: '13px' }}>Configure how your AI agent behaves.</p>
+
+                  {!isDemo && (
+                    <div className="mb-6 flex items-start justify-between gap-4 rounded-lg border border-border bg-bg-card p-4">
+                      <div>
+                        <div className="text-sm font-semibold text-text-primary">AI Assistant {aiConsent.isSuccess && (aiConsent.data.consentAt ? "enabled" : "disabled")}</div>
+                        <p id="ai-consent-description" className="mt-2 text-sm text-text-secondary">The AI assistant sends your prompts and relevant Gmail or Calendar data to OpenAI to fulfill your requests. Enable only if you consent to this processing. <a className="underline" href="/privacy">Privacy policy</a></p>
+                        {aiConsent.isError && <p className="mt-2 text-sm text-red-500">Unable to load AI settings.</p>}
+                      </div>
+                      <button type="button" role="switch" aria-label="Enable AI assistant" aria-checked={!!aiConsent.data?.consentAt} aria-describedby="ai-consent-description" disabled={!aiConsent.isSuccess || changeAiConsent.isPending} onClick={() => changeAiConsent.mutate({ accepted: !aiConsent.data?.consentAt })} className="relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50" style={{ background: aiConsent.data?.consentAt ? 'var(--text-primary)' : 'var(--border)' }}>
+                        <span className="absolute top-0.5 h-5 w-5 rounded-full shadow transition-all" style={{ left: aiConsent.data?.consentAt ? '22px' : '2px', background: 'var(--bg-deep)' }} />
+                      </button>
+                    </div>
+                  )}
 
                   {isDemo && (
                     <div className="mb-6 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-200 text-sm flex items-center gap-3 shadow-sm">
@@ -2672,6 +2707,7 @@ export default function GmailDashboard() {
                           </div>
                           <button
                             onClick={handleUpgradeToPro}
+                            disabled={!userPlanQuery.data?.checkoutAvailable}
                             style={{
                               background: 'var(--text-primary)',
                               color: 'var(--bg-deep)',
@@ -2687,10 +2723,10 @@ export default function GmailDashboard() {
                               alignItems: 'center',
                               gap: '8px'
                             }}
-                            className="hover:scale-[1.02]"
+                            className="enabled:hover:scale-[1.02] disabled:opacity-50 disabled:cursor-not-allowed"
                           >
                             <Sparkles className="w-4 h-4 text-amber-400 fill-amber-400" />
-                            Upgrade Now
+                            {userPlanQuery.data?.checkoutAvailable ? "Upgrade Now" : "Checkout unavailable"}
                           </button>
                         </div>
                       </div>

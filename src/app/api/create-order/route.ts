@@ -32,6 +32,7 @@ export async function POST(req: Request) {
 
     await db.insert(billingOrder).values({ id: order.id, userId: session.user.id });
     return NextResponse.json({
+      key_id: env.RAZORPAY_KEY_ID,
       order_id: order.id,
       amount: order.amount,
       currency: order.currency,

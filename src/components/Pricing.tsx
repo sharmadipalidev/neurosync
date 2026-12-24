@@ -5,6 +5,7 @@ import { Check } from "lucide-react";
 import { useSession, signIn } from "@/lib/auth-client";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
+import { api } from "@/trpc/react";
 
 const tiers = [
   {
@@ -75,6 +76,7 @@ export default function Pricing() {
   const { data: session } = useSession();
   const isSignedIn = !!session;
   const router = useRouter();
+  const billing = api.billing.getUserPlan.useQuery(undefined, { enabled: isSignedIn });
 
   const handleAction = async (plan: string) => {
     if (!isSignedIn) {
@@ -88,6 +90,11 @@ export default function Pricing() {
     }
 
     try {
+      if (!billing.data?.checkoutAvailable) {
+        router.push("/gmail?view=billing");
+        return;
+      }
+      if (!(window as any).Razorpay) throw new Error("Payment checkout is still loading. Please try again.");
       const res = await fetch("/api/create-order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -101,7 +108,7 @@ export default function Pricing() {
       }
 
       const options = {
-        key: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || "",
+        key: orderData.key_id,
         amount: orderData.amount,
         currency: orderData.currency,
         name: "Neurosync Pro",

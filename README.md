@@ -91,7 +91,6 @@ OPENAI_API_KEY=""
 # Razorpay payments (optional for local development)
 RAZORPAY_KEY_ID=""
 RAZORPAY_KEY_SECRET=""
-NEXT_PUBLIC_RAZORPAY_KEY_ID=""
 ```
 
 Generate a random 32-byte Base64 secret by running the following command **twice**. Use one output for `BETTER_AUTH_SECRET` and the other for `CORSAIR_KEK`.
@@ -301,7 +300,7 @@ neurosync/
 | `client_id not configured for 'gmail'` or `'googlecalendar'` | Check the Google OAuth environment settings and retry the authenticated connection flow. |
 | Google access denied while connecting a service | Check whether the Gmail and Calendar APIs are enabled, the consent screen is configured, and the account is an authorized test user. |
 | AI Agent reports missing `OPENAI_API_KEY` | Add your OpenAI API key to the root `.env` and restart `pnpm dev`. |
-| Payment gateway not configured | Set the Razorpay test key ID, secret, and public key ID. Restart the development server. |
+| Payment gateway not configured | Set `RAZORPAY_KEY_ID` and `RAZORPAY_KEY_SECRET` to your Razorpay Test Mode credentials. Restart the development server. |
 | App works but port 3000 is busy after restarting | Stop the previous development process or use a different port and update both app URLs and the Google OAuth redirects accordingly. |
 
 ## Production considerations

@@ -21,7 +21,7 @@ interface ChatSession {
   updatedAt: number;
 }
 
-export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInitial?: string, isDemo?: boolean }) {
+export function AssistantPanel({ userInitial = "U", isDemo = false, onOpenSettings }: { userInitial?: string, isDemo?: boolean, onOpenSettings: () => void }) {
   const { data: session } = useSession();
   const userName = session?.user?.name?.split(' ')[0] || "there";
   
@@ -37,10 +37,6 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
   const utils = api.useUtils();
   const conversations = api.workspace.conversations.useQuery(undefined, { enabled: !!session && !isDemo });
   const consent = api.workspace.aiConsent.useQuery(undefined, { enabled: !!session && !isDemo });
-  const changeConsent = api.workspace.setAiConsent.useMutation({
-    onSuccess: data => utils.workspace.aiConsent.setData(undefined, data),
-    onError: error => toast.error(error.message),
-  });
   const sessions = useMemo<ChatSession[]>(() => (conversations.data ?? []).map(chat => ({
     ...chat, updatedAt: chat.updatedAt.getTime(),
   })), [conversations.data]);
@@ -48,8 +44,11 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
   const deleteConversation = api.workspace.deleteConversation.useMutation({
     onSuccess: (_, input) => {
       utils.workspace.conversations.setData(undefined, previous => previous?.filter(chat => chat.id !== input.id));
-      setMessages([]);
-      setCurrentSessionId(null);
+      if (currentSessionId === input.id) {
+        setMessages([]);
+        setCurrentSessionId(null);
+        setPrompt("");
+      }
       toast.success("Conversation deleted");
     },
     onError: error => toast.error(error.message),
@@ -163,7 +162,7 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
         className="relative max-w-3xl mx-auto"
         onSubmit={(e) => {
           e.preventDefault();
-          if (canSubmit && !runPrompt.isPending && canUseAssistant) {
+          if (canSubmit && !runPrompt.isPending && !deleteConversation.isPending && canUseAssistant) {
             const conversationId = currentSessionId ?? crypto.randomUUID();
             setCurrentSessionId(conversationId);
             setMessages(prev => [...prev, { role: "user", content: prompt }]);
@@ -177,9 +176,9 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
             type="text"
             value={prompt}
             onChange={(e) => setPrompt(e.target.value.slice(0, 500))}
-            placeholder={isDemo ? "AI Assistant is disabled in Demo Login" : (isListening ? "Listening..." : "Type a command or ask a question...")}
+            placeholder={isDemo ? "AI Assistant is disabled in Demo Login" : consent.isSuccess && !consent.data.consentAt ? "Enable AI in Settings to start chatting" : (isListening ? "Listening..." : "Type a command or ask a question...")}
             className="w-full bg-transparent px-4 py-2 text-sm text-[#1a1a1a] dark:text-white placeholder:text-[#5e5e5e] focus:outline-none"
-            disabled={runPrompt.isPending || !canUseAssistant}
+            disabled={runPrompt.isPending || deleteConversation.isPending || !canUseAssistant}
             autoFocus={!isDemo}
           />
 
@@ -187,14 +186,14 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
             <button
               type="button"
               onClick={toggleListening}
-              disabled={!canUseAssistant}
+              disabled={!canUseAssistant || deleteConversation.isPending}
               className={`flex h-10 w-10 items-center justify-center rounded-full transition-colors ${isListening ? 'bg-black/10 dark:bg-white/20 text-[#1a1a1a] dark:text-white animate-pulse' : 'text-[#8e8e8e] hover:text-[#1a1a1a] dark:hover:text-white'} disabled:opacity-50 disabled:cursor-not-allowed`}
             >
               <Mic className="w-4 h-4" />
             </button>
             <button
               type="submit"
-              disabled={!canSubmit || runPrompt.isPending || !canUseAssistant}
+              disabled={!canSubmit || runPrompt.isPending || deleteConversation.isPending || !canUseAssistant}
               className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#1a1a1a] dark:bg-white text-white dark:text-[#1a1a1a] transition-all hover:bg-black dark:hover:bg-gray-200 disabled:opacity-50 disabled:cursor-not-allowed"
             >
               {runPrompt.isPending ? (
@@ -206,6 +205,9 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
           </div>
         </div>
       </form>
+      {!isDemo && consent.isSuccess && !consent.data.consentAt && (
+        <button type="button" onClick={onOpenSettings} className="mt-3 block mx-auto text-sm text-text-secondary underline hover:text-text-primary">Open AI settings</button>
+      )}
     </div>
   );
 
@@ -238,20 +240,11 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
             >
               <PlusSquare className="w-[18px] h-[18px]" />
             </button>
-            {currentSessionId && sessions.some(chat => chat.id === currentSessionId) && (
-              <button disabled={runPrompt.isPending || deleteConversation.isPending} title="Delete current conversation" aria-label="Delete current conversation" className="flex h-[38px] w-[38px] items-center justify-center rounded-lg border border-border text-text-secondary" onClick={() => deleteConversation.mutate({ id: currentSessionId })}><Trash2 size={18} /></button>
-            )}
           </div>
         </div>
         <p style={{ fontSize: '14px', color: 'var(--text-secondary)', marginBottom: isDemo ? '16px' : '24px' }}>
           Ask neurosync to summarize threads, schedule meetings, draft replies, or organize your inbox securely.
         </p>
-        {!isDemo && session && (
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-bg-elevated p-3 text-sm text-text-secondary">
-            <p className="flex-1 min-w-48">{consent.data?.consentAt ? "AI data processing is enabled." : "The AI assistant sends your prompts and relevant Gmail or Calendar data to OpenAI to fulfill your requests. Enable only if you consent to this processing."} <a className="underline" href="/privacy">Privacy policy</a></p>
-            <button disabled={consent.isPending || changeConsent.isPending || runPrompt.isPending} className="rounded-lg border border-border px-3 py-2 font-medium text-text-primary disabled:opacity-50" onClick={() => changeConsent.mutate({ accepted: !consent.data?.consentAt })}>{consent.data?.consentAt ? "Revoke consent" : "Enable AI"}</button>
-          </div>
-        )}
         {isDemo && (
           <div className="mb-6 p-3 rounded-lg bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800/50 text-amber-800 dark:text-amber-200 text-sm flex items-center gap-3 shadow-sm">
             <span className="text-lg">⚠️</span> 
@@ -331,71 +324,42 @@ export function AssistantPanel({ userInitial = "U", isDemo = false }: { userInit
             </div>
 
             <div className="flex-1 overflow-y-auto pr-2 space-y-8">
-              {groupedSessions.today.length > 0 && (
-                <div>
-                  <div className="text-xs font-semibold text-[#8e8e8e] uppercase tracking-wider mb-3">Today</div>
+              {[
+                { label: "Today", chats: groupedSessions.today },
+                { label: "Yesterday", chats: groupedSessions.yesterday },
+                { label: "Previous 7 Days", chats: groupedSessions.previous },
+              ].filter(group => group.chats.length > 0).map(group => (
+                <div key={group.label}>
+                  <div className="text-xs font-semibold text-[#8e8e8e] uppercase tracking-wider mb-3">{group.label}</div>
                   <div className="space-y-1">
-                    {groupedSessions.today.map(s => (
-                      <button
-                        key={s.id}
-                        disabled={runPrompt.isPending || deleteConversation.isPending}
-                        onClick={() => {
-                          setMessages(s.messages);
-                          setCurrentSessionId(s.id);
-                          setIsHistoryOpen(false);
-                        }}
-                        className={`w-full text-left px-3 py-2.5 rounded-lg text-sm transition-colors truncate ${s.id === currentSessionId ? 'text-[#1a1a1a] dark:text-white bg-black/5 dark:bg-white/5 font-medium' : 'text-[#8e8e8e] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#1a1a1a] dark:hover:text-white'}`}
-                      >
-                        {s.title}
-                      </button>
+                    {group.chats.map(s => (
+                      <div key={s.id} className="flex items-center gap-1">
+                        <button
+                          disabled={runPrompt.isPending || deleteConversation.isPending}
+                          onClick={() => {
+                            setMessages(s.messages);
+                            setCurrentSessionId(s.id);
+                            setIsHistoryOpen(false);
+                          }}
+                          className={`min-w-0 flex-1 text-left px-3 py-2.5 rounded-lg text-sm transition-colors truncate ${s.id === currentSessionId ? 'text-[#1a1a1a] dark:text-white bg-black/5 dark:bg-white/5 font-medium' : 'text-[#8e8e8e] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#1a1a1a] dark:hover:text-white'}`}
+                        >
+                          {s.title}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={runPrompt.isPending || deleteConversation.isPending}
+                          onClick={() => deleteConversation.mutate({ id: s.id })}
+                          title="Delete conversation"
+                          aria-label={`Delete conversation: ${s.title}`}
+                          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-text-secondary hover:bg-red-500/10 hover:text-red-500 disabled:opacity-50"
+                        >
+                          <Trash2 size={16} />
+                        </button>
+                      </div>
                     ))}
                   </div>
                 </div>
-              )}
-
-              {groupedSessions.yesterday.length > 0 && (
-                <div>
-                  <div className="text-xs font-semibold text-[#8e8e8e] uppercase tracking-wider mb-3">Yesterday</div>
-                  <div className="space-y-1">
-                    {groupedSessions.yesterday.map(s => (
-                      <button
-                        key={s.id}
-                        disabled={runPrompt.isPending || deleteConversation.isPending}
-                        onClick={() => {
-                          setMessages(s.messages);
-                          setCurrentSessionId(s.id);
-                          setIsHistoryOpen(false);
-                        }}
-                        className={`w-full text-left px-3 py-2.5 rounded-lg text-sm transition-colors truncate ${s.id === currentSessionId ? 'text-[#1a1a1a] dark:text-white bg-black/5 dark:bg-white/5 font-medium' : 'text-[#8e8e8e] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#1a1a1a] dark:hover:text-white'}`}
-                      >
-                        {s.title}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {groupedSessions.previous.length > 0 && (
-                <div>
-                  <div className="text-xs font-semibold text-[#8e8e8e] uppercase tracking-wider mb-3">Previous 7 Days</div>
-                  <div className="space-y-1">
-                    {groupedSessions.previous.map(s => (
-                      <button
-                        key={s.id}
-                        disabled={runPrompt.isPending || deleteConversation.isPending}
-                        onClick={() => {
-                          setMessages(s.messages);
-                          setCurrentSessionId(s.id);
-                          setIsHistoryOpen(false);
-                        }}
-                        className={`w-full text-left px-3 py-2.5 rounded-lg text-sm transition-colors truncate ${s.id === currentSessionId ? 'text-[#1a1a1a] dark:text-white bg-black/5 dark:bg-white/5 font-medium' : 'text-[#8e8e8e] hover:bg-black/5 dark:hover:bg-white/5 hover:text-[#1a1a1a] dark:hover:text-white'}`}
-                      >
-                        {s.title}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
+              ))}
 
               {sessions.length === 0 && (
                 <div className="text-sm text-[#8e8e8e] text-center mt-10">
