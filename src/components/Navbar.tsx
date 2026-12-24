@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import Link from "next/link";
-import { useSession, signIn } from "@/lib/auth-client";
+import { useSession, signInWithGoogle } from "@/lib/auth-client";
 import { ChevronRight } from "lucide-react";
 
 export default function Navbar() {
@@ -69,7 +69,7 @@ export default function Navbar() {
               onClick={() => {
                 localStorage.removeItem("isDemoMode");
                 document.cookie = "isDemoMode=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-                signIn.social({ provider: 'google', callbackURL: '/gmail' });
+                signInWithGoogle();
               }}
               className="cursor-pointer bg-white/40 backdrop-blur-lg border border-white shadow-[0_2px_10px_rgba(0,0,0,0.08)] text-[#1a1a1a] px-6 py-2.5 rounded-full text-sm font-semibold hover:bg-white/80 hover:scale-105 hover:shadow-lg transition-all duration-300 flex items-center gap-1"
             >
@@ -131,7 +131,7 @@ export default function Navbar() {
                     setIsOpen(false);
                     localStorage.removeItem("isDemoMode");
                     document.cookie = "isDemoMode=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT";
-                    signIn.social({ provider: 'google', callbackURL: '/gmail' });
+                    signInWithGoogle();
                   }}
                   className="cursor-pointer bg-white/40 backdrop-blur-lg border border-white shadow-[0_2px_10px_rgba(0,0,0,0.08)] text-[#1a1a1a] px-5 py-3 rounded-full text-lg font-semibold hover:bg-white/80 hover:scale-105 hover:shadow-lg transition-all duration-300 flex items-center justify-center gap-2 w-full"
                 >

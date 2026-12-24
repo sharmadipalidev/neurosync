@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { Check } from "lucide-react";
-import { useSession, signIn } from "@/lib/auth-client";
+import { useSession, signInWithGoogle } from "@/lib/auth-client";
 import { useRouter } from "next/navigation";
 import Script from "next/script";
 import { api } from "@/trpc/react";
@@ -80,7 +80,7 @@ export default function Pricing() {
 
   const handleAction = async (plan: string) => {
     if (!isSignedIn) {
-      signIn.social({ provider: 'google', callbackURL: '/gmail' });
+      signInWithGoogle();
       return;
     }
 
@@ -269,4 +269,3 @@ export default function Pricing() {
     </>
   );
 }
-

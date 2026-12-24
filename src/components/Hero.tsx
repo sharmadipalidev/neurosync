@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { Mail, Bot, ArrowRight } from "lucide-react";
-import { signIn } from "@/lib/auth-client";
+import { signInWithGoogle } from "@/lib/auth-client";
 
 export default function Hero() {
   return (
@@ -48,7 +48,7 @@ export default function Hero() {
             
             <div className="flex items-center gap-2 pr-1">
               <button 
-                onClick={() => signIn.social({ provider: 'google', callbackURL: '/gmail' })}
+                onClick={() => signInWithGoogle()}
                 className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#5b5b5b] text-white transition-all hover:scale-105 shadow-sm hover:bg-[#4a4a4a]"
               >
                 <ArrowRight className="w-4 h-4" />

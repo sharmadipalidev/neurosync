@@ -1,4 +1,5 @@
 import { createAuthClient } from "better-auth/react";
+import { toast } from "sonner";
 import { env } from "@/env";
 
 export const authClient = createAuthClient({
@@ -9,3 +10,11 @@ export const authClient = createAuthClient({
 });
 
 export const { signIn, signOut, useSession } = authClient;
+export async function signInWithGoogle() {
+  const { error } = await signIn.social({
+    provider: "google",
+    callbackURL: "/gmail",
+  });
+  if (error)
+    toast.error(error.message || "Google sign-in failed. Please try again.");
+}
